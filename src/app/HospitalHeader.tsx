@@ -14,14 +14,8 @@ export function HospitalHeader() {
           <circle cx="108" cy="106" r="11" fill="#fff" />
         </svg>
         <p className={styles.name}>
-          <span className={styles.primary}>
-            Siddhivinayak <br />
-            Ramkrishna{" "}
-          </span>
-          <span className={styles.secondary}>
-            Superspeciality <br />
-            Eye Hospital
-          </span>
+          <span className={styles.primary}>Siddhivinayak Ramkrishna</span>{" "}
+          <span className={styles.secondary}>Superspeciality Eye Hospital</span>
         </p>
       </div>
     </header>

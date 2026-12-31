@@ -2,7 +2,7 @@ export const DAYS_AHEAD = 30;
 
 const OPEN_MINUTE = 9 * 60;
 const CLOSE_MINUTE = 19 * 60;
-const SLOT_MINUTES = 15;
+export const SLOT_MINUTES = 15;
 // India has no daylight saving, so its offset from UTC never changes.
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 

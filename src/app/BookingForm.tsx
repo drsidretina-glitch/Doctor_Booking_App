@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { googleCalendarUrl } from "@/lib/calendar";
 import { cleanPhone, dateParts, formatDate, formatTime } from "@/lib/slots";
 import styles from "./booking.module.css";
 
@@ -10,12 +11,19 @@ type Props = { doctors: Doctor[]; dates: string[] };
 type SlotResult = { key: string; free: string[]; booked: string[]; error?: string };
 type Confirmation = { doctor: string; date: string; time: string; name: string };
 
+const PERIODS = [
+  { label: "Morning", from: "00:00", to: "12:00" },
+  { label: "Afternoon", from: "12:00", to: "17:00" },
+  { label: "Evening", from: "17:00", to: "24:00" },
+];
+
 const OFFLINE = "Could not connect. Check your internet and try again.";
 
 export function BookingForm({ doctors, dates }: Props) {
   const [doctorId, setDoctorId] = useState<number | null>(doctors.length === 1 ? doctors[0].id : null);
   const [date, setDate] = useState(dates[0]);
   const [time, setTime] = useState<string | null>(null);
+  const [chosenPeriod, setChosenPeriod] = useState<string | null>(null);
   const [enteringDetails, setEnteringDetails] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -80,6 +88,21 @@ export function BookingForm({ doctors, dates }: Props) {
     setError("");
   }
 
+  function bookAnother() {
+    setConfirmed(null);
+    setEnteringDetails(false);
+    setTime(null);
+    setName("");
+    setRefresh((n) => n + 1);
+    window.scrollTo(0, 0);
+  }
+
+  function dayName(option: string) {
+    if (option === dates[0]) return "Today";
+    if (option === dates[1]) return "Tomorrow";
+    return dateParts(option).weekday.slice(0, 3);
+  }
+
   async function book(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
@@ -113,44 +136,67 @@ export function BookingForm({ doctors, dates }: Props) {
   }
 
   if (confirmed) {
+    // iPhone and Mac open calendar files directly; elsewhere Google Calendar is more reliable.
+    const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+    const calendarUrl = apple
+      ? `/api/calendar?doctor=${doctorId}&date=${confirmed.date}&time=${confirmed.time}`
+      : googleCalendarUrl(confirmed);
+
     return (
       <section className={styles.confirmed}>
-        <svg viewBox="0 0 64 64" aria-hidden="true" className={styles.tick}>
-          <circle cx="32" cy="32" r="32" fill="#f3b63f" />
-          <path
-            d="M19 33l9 9 18-20"
-            fill="none"
-            stroke="#063f4a"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <h1 ref={headingRef} tabIndex={-1}>
-          Your appointment is booked
-        </h1>
-        <p className={styles.when}>{formatTime(confirmed.time)}</p>
-        <p className={styles.day}>{formatDate(confirmed.date)}</p>
-        <dl>
-          <dt>Doctor</dt>
-          <dd>{confirmed.doctor}</dd>
-          <dt>Patient</dt>
-          <dd>{confirmed.name}</dd>
-        </dl>
-        <p className={styles.note}>
-          Take a screenshot to keep these details. We do not send a text message.
-        </p>
+        <div className={styles.success}>
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="32" fill="#f3b63f" />
+            <path
+              d="M19 33l9 9 18-20"
+              fill="none"
+              stroke="#063f4a"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Your appointment is booked
+          </h1>
+        </div>
+        <div className={styles.ticket}>
+          <p className={styles.when}>{formatTime(confirmed.time)}</p>
+          <p className={styles.day}>{formatDate(confirmed.date)}</p>
+          <div className={styles.cut} />
+          <dl>
+            <dt>Doctor</dt>
+            <dd>{confirmed.doctor}</dd>
+            <dt>Patient</dt>
+            <dd>{confirmed.name}</dd>
+          </dl>
+        </div>
+        <a
+          className={styles.primary}
+          href={calendarUrl}
+          target={apple ? undefined : "_blank"}
+          rel="noopener noreferrer"
+        >
+          Add to calendar
+        </a>
+        <button type="button" className={styles.another} onClick={bookAnother}>
+          Book another appointment
+        </button>
+        <p>Take a screenshot to keep these details. We do not send a text message.</p>
       </section>
     );
   }
 
   const booked = new Set(current?.booked);
   const daySlots = [...(current?.free ?? []), ...booked].sort();
-  const groups = [
-    { label: "Morning", slots: daySlots.filter((slot) => slot < "12:00") },
-    { label: "Afternoon", slots: daySlots.filter((slot) => slot >= "12:00" && slot < "17:00") },
-    { label: "Evening", slots: daySlots.filter((slot) => slot >= "17:00") },
-  ].filter((group) => group.slots.length > 0);
+  const periods = PERIODS.map(({ label, from, to }) => {
+    const slots = daySlots.filter((slot) => slot >= from && slot < to);
+    return { label, slots, free: slots.filter((slot) => !booked.has(slot)).length };
+  });
+  const period =
+    periods.find(({ label, slots }) => label === chosenPeriod && slots.length > 0) ??
+    periods.find(({ free }) => free > 0) ??
+    periods.find(({ slots }) => slots.length > 0);
 
   const errorMessage = error && (
     <p ref={errorRef} role="alert" className={styles.error}>
@@ -166,8 +212,10 @@ export function BookingForm({ doctors, dates }: Props) {
         </h1>
         <div className={styles.summary}>
           <p>
-            <strong>{doctorName}</strong>
-            {formatDate(date)}, {formatTime(time)}
+            <strong>{formatTime(time)}</strong>
+            {formatDate(date)}
+            <br />
+            {doctorName}
           </p>
           <button
             type="button"
@@ -182,7 +230,7 @@ export function BookingForm({ doctors, dates }: Props) {
         </div>
         <form onSubmit={book} noValidate className={styles.details}>
           <label className={styles.field}>
-            <span>Name</span>
+            <span>Patient name</span>
             <input
               autoComplete="name"
               maxLength={100}
@@ -196,20 +244,24 @@ export function BookingForm({ doctors, dates }: Props) {
           </label>
           <label className={styles.field}>
             <span>Mobile number</span>
-            <input
-              type="tel"
-              autoComplete="tel"
-              value={phone}
-              disabled={saving}
-              onChange={(event) => {
-                setPhone(event.target.value);
-                setError("");
-              }}
-            />
+            <span className={styles.phone}>
+              <span aria-hidden="true">+91</span>
+              <input
+                type="tel"
+                autoComplete="tel-national"
+                value={phone}
+                disabled={saving}
+                onChange={(event) => {
+                  // Autofill and paste often include the +91 that is already shown.
+                  setPhone(event.target.value.replace(/^\s*\+91\s*/, ""));
+                  setError("");
+                }}
+              />
+            </span>
           </label>
           {errorMessage}
           <button type="submit" className={styles.primary} disabled={saving}>
-            {saving ? "Booking…" : `Book ${formatTime(time)}`}
+            {saving ? "Booking…" : "Confirm booking"}
           </button>
         </form>
       </>
@@ -227,11 +279,12 @@ export function BookingForm({ doctors, dates }: Props) {
             <button
               key={doctor.id}
               type="button"
+              aria-label={doctor.name}
               aria-pressed={doctor.id === doctorId}
               onClick={() => choose(() => setDoctorId(doctor.id))}
             >
-              {doctor.name}
-              {doctor.id === doctorId && <span aria-hidden="true">✓</span>}
+              {/^Dr\.? /.test(doctor.name) && <span>Dr.</span>}
+              {doctor.name.replace(/^Dr\.? /, "")}
             </button>
           ))}
         </div>
@@ -241,16 +294,16 @@ export function BookingForm({ doctors, dates }: Props) {
         <legend>Date</legend>
         <div className={styles.days} ref={showChosenDay}>
           {dates.map((option) => {
-            const { weekday, day, month } = dateParts(option);
+            const { day, month } = dateParts(option);
             return (
               <button
                 key={option}
                 type="button"
-                aria-label={formatDate(option)}
+                aria-label={`${dayName(option)}, ${formatDate(option)}`}
                 aria-pressed={option === date}
                 onClick={() => choose(() => setDate(option))}
               >
-                {weekday.slice(0, 3)}
+                {dayName(option)}
                 <b>{day}</b>
                 {month.slice(0, 3)}
               </button>
@@ -279,11 +332,23 @@ export function BookingForm({ doctors, dates }: Props) {
             date.
           </p>
         )}
-        {groups.map((group) => (
-          <fieldset key={group.label}>
-            <legend className={styles.period}>{group.label}</legend>
+        {period && (
+          <>
+            <div className={styles.periods}>
+              {periods.map(({ label, slots, free }) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={label === period.label}
+                  disabled={slots.length === 0}
+                  onClick={() => setChosenPeriod(label)}
+                >
+                  {label} <span>{slots.length === 0 ? "Finished" : `${free} free`}</span>
+                </button>
+              ))}
+            </div>
             <div className={styles.slots}>
-              {group.slots.map((slot) =>
+              {period.slots.map((slot) =>
                 booked.has(slot) ? (
                   <button key={slot} type="button" disabled className={styles.booked}>
                     {formatTime(slot)} <span>Booked</span>
@@ -303,22 +368,19 @@ export function BookingForm({ doctors, dates }: Props) {
                 ),
               )}
             </div>
-          </fieldset>
-        ))}
+          </>
+        )}
       </section>
 
-      {doctorName && (
+      {time && (
         <div className={styles.bar}>
           <p>
-            <strong>{doctorName}</strong>
-            {formatDate(date)}
-            {time ? `, ${formatTime(time)}` : ""}
+            <strong>{formatTime(time)}</strong>
+            {dayName(date)}, {dateParts(date).day} {dateParts(date).month.slice(0, 3)}
           </p>
-          {time && (
-            <button type="button" className={styles.primary} onClick={() => setEnteringDetails(true)}>
-              Continue
-            </button>
-          )}
+          <button type="button" className={styles.primary} onClick={() => setEnteringDetails(true)}>
+            Continue
+          </button>
         </div>
       )}
     </>
