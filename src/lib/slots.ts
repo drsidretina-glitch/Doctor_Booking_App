@@ -1,12 +1,12 @@
 export const DAYS_AHEAD = 30;
 
 const OPEN_MINUTE = 9 * 60;
-const CLOSE_MINUTE = 17 * 60;
+const CLOSE_MINUTE = 19 * 60;
 const SLOT_MINUTES = 15;
 // India has no daylight saving, so its offset from UTC never changes.
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
-/** Every slot start as "HH:MM", 09:00 to 16:45. */
+/** Every slot start as "HH:MM", 09:00 to 18:45. */
 export const ALL_SLOTS: string[] = [];
 for (let m = OPEN_MINUTE; m < CLOSE_MINUTE; m += SLOT_MINUTES) {
   const hours = String(Math.floor(m / 60)).padStart(2, "0");
@@ -34,13 +34,17 @@ export function isBookableDate(date: string, now: Date) {
   return date >= first && date <= last;
 }
 
-/** Slots on a date that have not started yet, minus the booked ones. */
-export function freeSlots(date: string, booked: string[], now: Date) {
-  if (!isBookableDate(date, now)) return [];
+/** Slots on a date that have not started yet, split into free and booked. */
+export function daySlots(date: string, bookedTimes: string[], now: Date) {
+  if (!isBookableDate(date, now)) return { free: [], booked: [] };
   const today = istNow(now);
   // Postgres returns times as "HH:MM:SS".
-  const taken = new Set(booked.map((time) => time.slice(0, 5)));
-  return ALL_SLOTS.filter((slot) => !taken.has(slot) && (date !== today.date || slot > today.time));
+  const taken = new Set(bookedTimes.map((time) => time.slice(0, 5)));
+  const upcoming = ALL_SLOTS.filter((slot) => date !== today.date || slot > today.time);
+  return {
+    free: upcoming.filter((slot) => !taken.has(slot)),
+    booked: upcoming.filter((slot) => taken.has(slot)),
+  };
 }
 
 /** Returns the 10-digit Indian mobile number, or null if it is not one. */

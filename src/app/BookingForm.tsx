@@ -7,7 +7,7 @@ import styles from "./booking.module.css";
 export type Doctor = { id: number; name: string };
 
 type Props = { doctors: Doctor[]; firstDate: string; lastDate: string };
-type SlotResult = { key: string; slots: string[]; error?: string };
+type SlotResult = { key: string; free: string[]; booked: string[]; error?: string };
 type Confirmation = { doctor: string; date: string; time: string; name: string };
 
 const OFFLINE = "Could not connect. Check your internet and try again.";
@@ -41,9 +41,14 @@ export function BookingForm({ doctors, firstDate, lastDate }: Props) {
           signal: controller.signal,
         });
         const data = await response.json();
-        setResult({ key, slots: data.slots ?? [], error: response.ok ? undefined : data.error });
+        setResult({
+          key,
+          free: data.free ?? [],
+          booked: data.booked ?? [],
+          error: response.ok ? undefined : data.error,
+        });
       } catch {
-        if (!controller.signal.aborted) setResult({ key, slots: [], error: OFFLINE });
+        if (!controller.signal.aborted) setResult({ key, free: [], booked: [], error: OFFLINE });
       }
     }
     load();
@@ -121,9 +126,12 @@ export function BookingForm({ doctors, firstDate, lastDate }: Props) {
     );
   }
 
+  const booked = new Set(current?.booked);
+  const daySlots = [...(current?.free ?? []), ...booked].sort();
   const groups = [
-    { label: "Morning", slots: current?.slots.filter((slot) => slot < "12:00") ?? [] },
-    { label: "Afternoon", slots: current?.slots.filter((slot) => slot >= "12:00") ?? [] },
+    { label: "Morning", slots: daySlots.filter((slot) => slot < "12:00") },
+    { label: "Afternoon", slots: daySlots.filter((slot) => slot >= "12:00" && slot < "17:00") },
+    { label: "Evening", slots: daySlots.filter((slot) => slot >= "17:00") },
   ].filter((group) => group.slots.length > 0);
 
   const errorMessage = error && (
@@ -178,26 +186,35 @@ export function BookingForm({ doctors, firstDate, lastDate }: Props) {
             </button>
           </>
         )}
-        {current && !current.error && groups.length === 0 && (
-          <p>No free times on this date. Please choose another date.</p>
+        {current && !current.error && current.free.length === 0 && (
+          <p>
+            {booked.size > 0 ? "All times are booked" : "No free times"} on this date. Please choose another
+            date.
+          </p>
         )}
         {groups.map((group) => (
           <fieldset key={group.label} disabled={saving}>
             <legend className={styles.period}>{group.label}</legend>
             <div className={styles.slots}>
-              {group.slots.map((slot) => (
-                <button
-                  key={slot}
-                  type="button"
-                  aria-pressed={slot === time}
-                  onClick={() => {
-                    setTime(slot);
-                    setError("");
-                  }}
-                >
-                  {formatTime(slot)}
-                </button>
-              ))}
+              {group.slots.map((slot) =>
+                booked.has(slot) ? (
+                  <button key={slot} type="button" disabled className={styles.booked}>
+                    {formatTime(slot)} <span>Booked</span>
+                  </button>
+                ) : (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={slot === time}
+                    onClick={() => {
+                      setTime(slot);
+                      setError("");
+                    }}
+                  >
+                    {formatTime(slot)}
+                  </button>
+                ),
+              )}
             </div>
           </fieldset>
         ))}

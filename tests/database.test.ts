@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -7,7 +7,9 @@ const db = new PGlite();
 beforeAll(async () => {
   // Supabase creates these roles; plain Postgres does not have them.
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
-  await db.exec(readFileSync("supabase/migrations/0001_booking.sql", "utf8"));
+  for (const file of readdirSync("supabase/migrations").sort()) {
+    await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8"));
+  }
 }, 60_000);
 
 afterAll(() => db.close());
@@ -28,10 +30,10 @@ it("allows one booking per doctor, date and time", async () => {
 });
 
 it("rejects times that are not real slots", async () => {
-  for (const time of ["08:45", "17:00", "10:05", "10:00:30"]) {
+  for (const time of ["08:45", "19:00", "10:05", "10:00:30"]) {
     await expect(book(1, time), time).rejects.toMatchObject({ code: "23514" });
   }
-  await book(1, "16:45");
+  await book(1, "18:45");
 });
 
 it("rejects bad names, phones and doctors", async () => {

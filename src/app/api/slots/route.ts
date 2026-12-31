@@ -1,4 +1,4 @@
-import { freeSlots, isBookableDate } from "@/lib/slots";
+import { daySlots, isBookableDate } from "@/lib/slots";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +21,11 @@ export async function GET(request: Request) {
       .eq("slot_date", date);
     if (error) throw error;
 
-    const booked = data.map((row) => row.slot_time as string);
-    return Response.json(
-      { slots: freeSlots(date, booked, now) },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    // Times only: never send patient details to the browser.
+    const bookedTimes = data.map((row) => row.slot_time as string);
+    return Response.json(daySlots(date, bookedTimes, now), {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     console.error("Loading slots failed", error);
     return Response.json({ error: "We could not load the times. Please try again." }, { status: 500 });

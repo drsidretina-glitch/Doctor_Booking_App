@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SLOTS, bookingWindow, cleanPhone, formatTime, freeSlots, isBookableDate } from "../src/lib/slots";
+import { ALL_SLOTS, bookingWindow, cleanPhone, daySlots, formatTime, isBookableDate } from "../src/lib/slots";
 
 const at = (ist: string) => new Date(`${ist}+05:30`);
 
 describe("slots", () => {
-  it("has 32 slots from 09:00 to 16:45", () => {
-    expect(ALL_SLOTS).toHaveLength(32);
+  it("has 40 slots from 09:00 to 18:45", () => {
+    expect(ALL_SLOTS).toHaveLength(40);
     expect(ALL_SLOTS[0]).toBe("09:00");
-    expect(ALL_SLOTS.at(-1)).toBe("16:45");
+    expect(ALL_SLOTS.at(-1)).toBe("18:45");
   });
 
   it("uses the Indian date, not the UTC date", () => {
@@ -15,11 +15,19 @@ describe("slots", () => {
     expect(bookingWindow(at("2027-01-01T00:00:00"))).toEqual({ first: "2027-01-01", last: "2027-01-31" });
   });
 
-  it("hides booked slots and slots that have started today", () => {
-    const now = at("2027-01-04T16:00:00");
-    expect(freeSlots("2027-01-04", ["16:30:00"], now)).toEqual(["16:15", "16:45"]);
-    expect(freeSlots("2027-01-05", [], now)).toHaveLength(32);
-    expect(freeSlots("2027-01-04", [], at("2027-01-04T17:00:00"))).toEqual([]);
+  it("splits free from booked and hides slots that have started today", () => {
+    const now = at("2027-01-04T18:00:00");
+    expect(daySlots("2027-01-04", ["09:00:00", "18:30:00"], now)).toEqual({
+      free: ["18:15", "18:45"],
+      booked: ["18:30"],
+    });
+    expect(daySlots("2027-01-05", [], now).free).toHaveLength(40);
+    expect(daySlots("2027-01-04", [], at("2027-01-04T19:00:00"))).toEqual({ free: [], booked: [] });
+  });
+
+  it("reports a fully booked day", () => {
+    const all = ALL_SLOTS.map((slot) => `${slot}:00`);
+    expect(daySlots("2027-01-05", all, at("2027-01-04T16:00:00"))).toEqual({ free: [], booked: ALL_SLOTS });
   });
 
   it("accepts only real dates within the next 30 days", () => {

@@ -17,9 +17,9 @@ Version one is built: a patient picks a doctor, date and free 15-minute slot, en
 
 ### Architecture
 - The browser never talks to Supabase. `src/app/page.tsx` and the routes in `src/app/api/` do, through `src/lib/supabase.ts` with the secret key. Row Level Security is on with no public policies.
-- `supabase/migrations/0001_booking.sql` is run by hand in the Supabase SQL editor. The unique rule on doctor + date + time prevents double booking; the bookings route inserts directly and turns error `23505` into "just taken".
-- `src/lib/slots.ts` holds opening hours, India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
-- `tests/database.test.ts` runs the real SQL file in PGlite (in-memory Postgres).
+- Files in `supabase/migrations/` are run once each, in order, against Supabase. Never edit one that has been run; add a new file. The unique rule on doctor + date + time prevents double booking; the bookings route inserts directly and turns error `23505` into "just taken".
+- `src/lib/slots.ts` holds opening hours (9am to 7pm), India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
+- `tests/database.test.ts` runs the real SQL files in PGlite (in-memory Postgres).
 
 `Clinic-Booking-App-Guide.pdf` is a copy of these rules made on 2026-12-30. This file is the source of truth; the PDF does not update with it.
 

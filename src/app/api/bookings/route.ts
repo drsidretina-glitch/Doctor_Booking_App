@@ -1,4 +1,4 @@
-import { cleanPhone, freeSlots } from "@/lib/slots";
+import { cleanPhone, daySlots } from "@/lib/slots";
 import { supabaseAdmin } from "@/lib/supabase";
 
 const UNIQUE_VIOLATION = "23505";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (!name || name.length > 100) return fail(400, "Please enter your name.");
   if (!phone) return fail(400, "Please enter a 10-digit mobile number.");
   // Also covers bad dates, bad times and slots that have already started.
-  if (!freeSlots(date, [], new Date()).includes(time)) {
+  if (!daySlots(date, [], new Date()).free.includes(time)) {
     return fail(409, "That time is no longer available, please pick another.");
   }
 

@@ -49,6 +49,21 @@
   margin-bottom: 1rem;
 }
 
+.slots .booked {
+  border-color: #d9a19d;
+  background: #fbe3e1;
+  color: #8a1c16;
+  line-height: 1.25;
+  /* Keep the text readable: disabled buttons are faded by default. */
+  opacity: 1;
+}
+
+.booked span {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 .details {
   display: grid;
   gap: 1rem;
