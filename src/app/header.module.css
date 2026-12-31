@@ -1,0 +1,43 @@
+.header {
+  overflow: hidden;
+  background: var(--deep);
+  color: #fff;
+}
+
+.inner {
+  position: relative;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+.eye {
+  position: absolute;
+  top: -34px;
+  /* Slides further off the edge on narrow phones so it never touches the name. */
+  right: calc(-92px - max(0px, 390px - 100vw));
+  width: 250px;
+}
+
+.name {
+  position: relative;
+  margin: 0;
+}
+
+.primary,
+.secondary {
+  display: block;
+}
+
+.primary {
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.secondary {
+  margin-top: 0.4rem;
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.4;
+}

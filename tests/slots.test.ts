@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SLOTS, bookingWindow, cleanPhone, daySlots, formatTime, isBookableDate } from "../src/lib/slots";
+import { ALL_SLOTS, bookingDates, bookingWindow, cleanPhone, daySlots, formatDate, formatTime, isBookableDate } from "../src/lib/slots";
 
 const at = (ist: string) => new Date(`${ist}+05:30`);
 
@@ -47,6 +47,19 @@ describe("slots", () => {
     for (const bad of ["", "12345", "5876543210", "98765432101", "98765abcde"]) {
       expect(cleanPhone(bad), bad).toBeNull();
     }
+  });
+
+  it("lists 31 bookable dates in order", () => {
+    const now = at("2026-12-31T23:59:00");
+    const dates = bookingDates(now);
+    expect(dates).toHaveLength(31);
+    expect(dates.slice(0, 2)).toEqual(["2026-12-31", "2027-01-01"]);
+    expect(dates.at(-1)).toBe(bookingWindow(now).last);
+    expect(dates.every((date) => isBookableDate(date, now))).toBe(true);
+  });
+
+  it("formats dates", () => {
+    expect(formatDate("2027-01-01")).toBe("Friday, 1 January 2027");
   });
 
   it("formats times", () => {

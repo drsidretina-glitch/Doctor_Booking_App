@@ -25,6 +25,14 @@ export function bookingWindow(now: Date) {
   return { first: istNow(now).date, last: istNow(last).date };
 }
 
+/** Every bookable date in India, first to last. */
+export function bookingDates(now: Date) {
+  return Array.from(
+    { length: DAYS_AHEAD + 1 },
+    (_, i) => istNow(new Date(now.getTime() + i * 24 * 60 * 60 * 1000)).date,
+  );
+}
+
 export function isBookableDate(date: string, now: Date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   // Reject dates that do not exist, such as 2027-02-30.
@@ -58,12 +66,24 @@ export function formatTime(slot: string) {
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
 }
 
+// Spelled out rather than using Intl, whose wording can differ between server and phone.
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+export function dateParts(date: string) {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return {
+    weekday: WEEKDAYS[parsed.getUTCDay()],
+    day: parsed.getUTCDate(),
+    month: MONTHS[parsed.getUTCMonth()],
+    year: parsed.getUTCFullYear(),
+  };
+}
+
 export function formatDate(date: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+  const { weekday, day, month, year } = dateParts(date);
+  return `${weekday}, ${day} ${month} ${year}`;
 }

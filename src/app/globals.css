@@ -1,10 +1,13 @@
 :root {
-  --ink: #17252b;
-  --muted: #4c5d64;
-  --page: #f5f8f8;
-  --surface: #ffffff;
-  --line: #83959b;
+  --deep: #063f4a;
   --accent: #0b5f6b;
+  --sun: #f3b63f;
+  --ink: #14272d;
+  --muted: #4a5d64;
+  --page: #eaf0f1;
+  --surface: #ffffff;
+  --line: #b9c9cc;
+  --field-line: #7d9196;
   --error: #a3211b;
 }
 
@@ -16,12 +19,13 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--ink);
-  font: 1.0625rem/1.5 system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.45;
 }
 
 h1 {
-  margin: 0 0 1.5rem;
-  font-size: 1.75rem;
+  margin: 0;
+  font-size: 1.55rem;
   line-height: 1.2;
 }
 
@@ -29,8 +33,8 @@ h2,
 legend {
   margin: 0 0 0.5rem;
   padding: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 
 fieldset {
@@ -43,8 +47,8 @@ fieldset {
 button,
 input {
   min-height: 3rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.75rem;
   background: var(--surface);
   color: inherit;
   font: inherit;
@@ -56,10 +60,20 @@ button {
   touch-action: manipulation;
 }
 
+input {
+  border-color: var(--field-line);
+}
+
 button[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+@media (hover: hover) {
+  button[aria-pressed="false"]:hover {
+    border-color: var(--accent);
+  }
 }
 
 button:disabled {

@@ -1,4 +1,4 @@
-import { bookingWindow } from "@/lib/slots";
+import { bookingDates } from "@/lib/slots";
 import { supabaseAdmin } from "@/lib/supabase";
 import { BookingForm, type Doctor } from "./BookingForm";
 import styles from "./booking.module.css";
@@ -22,12 +22,11 @@ async function loadDoctors(): Promise<Doctor[] | null> {
 
 export default async function Page() {
   const doctors = await loadDoctors();
-  const { first, last } = bookingWindow(new Date());
 
   return (
     <main className={styles.main}>
       {doctors?.length ? (
-        <BookingForm doctors={doctors} firstDate={first} lastDate={last} />
+        <BookingForm doctors={doctors} dates={bookingDates(new Date())} />
       ) : (
         <>
           <h1>Book an appointment</h1>
