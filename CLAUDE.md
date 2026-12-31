@@ -1,6 +1,15 @@
-# Clinic Booking App
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Clinic Booking App
 
 Patients book appointment slots from their phones. Staff see today's queue.
+
+## Status
+No application code exists yet: no build, lint or test commands, and no architecture to describe. When the app is scaffolded, replace this section with the real commands (including how to run a single test) and the architecture.
+
+`Clinic-Booking-App-Guide.pdf` is a copy of these rules made on 2026-12-30. This file is the source of truth; the PDF does not update with it.
 
 ## Stack
 - Frontend: Next.js
