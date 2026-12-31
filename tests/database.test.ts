@@ -3,10 +3,20 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 const db = new PGlite();
+const STAFF_ID = "00000000-0000-0000-0000-000000000001";
+const TABLES = [
+  "appointments",
+  "doctors",
+  "staff",
+  "staff_sessions",
+  "staff_login_attempts",
+  "cancelled_appointments",
+];
 
 beforeAll(async () => {
-  // Supabase creates these roles; plain Postgres does not have them.
+  // Supabase provides these; plain Postgres does not have them.
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  await db.exec("create schema auth; create table auth.users (id uuid primary key);");
   for (const file of readdirSync("supabase/migrations").sort()) {
     await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -42,9 +52,9 @@ it("rejects bad names, phones and doctors", async () => {
   await expect(book(99, "11:00")).rejects.toMatchObject({ code: "23503" });
 });
 
-it("hides both tables from the public roles", async () => {
+it("hides every table from the public roles", async () => {
   for (const role of ["anon", "authenticated"]) {
-    for (const table of ["appointments", "doctors"]) {
+    for (const table of TABLES) {
       await db.exec(`set role ${role}`);
       await expect(db.query(`select * from ${table}`)).rejects.toMatchObject({ code: "42501" });
       await db.exec("reset role");
@@ -58,4 +68,51 @@ it("lets the server role read, book and clean up", async () => {
   await book(1, "12:00");
   await db.query("delete from appointments where slot_time = '12:00'");
   await db.exec("reset role");
+});
+
+async function cancel(id: number, staff = STAFF_ID) {
+  const { rows } = await db.query<{ ok: boolean }>("select cancel_appointment($1, $2) as ok", [id, staff]);
+  return rows[0].ok;
+}
+
+it("cancels once, keeps a record and frees the slot", async () => {
+  await db.query("insert into auth.users values ($1)", [STAFF_ID]);
+  await db.query("insert into staff values ($1, 'Reception')", [STAFF_ID]);
+  await book(1, "14:00");
+  const { rows } = await db.query<{ id: number }>("select id from appointments where slot_time = '14:00'");
+  const { id } = rows[0];
+
+  await db.exec("set role service_role");
+  expect(await cancel(id, "00000000-0000-0000-0000-000000000002")).toBe(false);
+  expect(await cancel(id)).toBe(true);
+  expect(await cancel(id)).toBe(false);
+  await book(1, "14:00", { name: "Ravi" });
+  await expect(book(1, "14:00")).rejects.toMatchObject({ code: "23505" });
+  await db.exec("reset role");
+
+  const record = await db.query("select patient_name, cancelled_by_name from cancelled_appointments");
+  expect(record.rows).toEqual([{ patient_name: "Asha", cancelled_by_name: "Reception" }]);
+});
+
+it("lets the server change only the status, and only to a real one", async () => {
+  await db.exec("set role service_role");
+  await db.query("update appointments set status = 'done' where slot_time = '14:00'");
+  await expect(db.query("update appointments set status = 'lost'")).rejects.toMatchObject({ code: "23514" });
+  await expect(db.query("update appointments set phone = '9000000000'")).rejects.toMatchObject({ code: "42501" });
+  const { rows } = await db.query<{ id: number }>("select id from appointments where status = 'done'");
+  expect(await cancel(rows[0].id)).toBe(false);
+  await db.exec("reset role");
+});
+
+it("stops the public roles from cancelling", async () => {
+  await db.exec("set role anon");
+  await expect(cancel(1)).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role");
+});
+
+it("ends a staff member's sessions when their login is deleted", async () => {
+  await db.query("insert into staff_sessions values ('hash', $1, now() + interval '1 hour')", [STAFF_ID]);
+  await db.query("delete from auth.users where id = $1", [STAFF_ID]);
+  expect((await db.query("select * from staff_sessions")).rows).toEqual([]);
+  expect((await db.query("select cancelled_by_name from cancelled_appointments")).rows).toHaveLength(1);
 });

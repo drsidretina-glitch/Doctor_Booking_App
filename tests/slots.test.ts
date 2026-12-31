@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SLOTS, bookingDates, bookingWindow, cleanPhone, daySlots, formatDate, formatTime, isBookableDate } from "../src/lib/slots";
+import { ALL_SLOTS, addDays, bookingDates, bookingWindow, cleanPhone, daySlots, formatDate, formatTime, isBookableDate, isRealDate } from "../src/lib/slots";
 
 const at = (ist: string) => new Date(`${ist}+05:30`);
 
@@ -37,6 +37,14 @@ describe("slots", () => {
     for (const bad of ["2027-01-31", "2027-03-04", "2027-02-30", "2027-13-01", "", "tomorrow"]) {
       expect(isBookableDate(bad, now), bad).toBe(false);
     }
+  });
+
+  it("lets staff open past days that patients cannot book", () => {
+    expect(isRealDate("2020-01-01")).toBe(true);
+    expect(isRealDate("2027-02-30")).toBe(false);
+    expect(isBookableDate("2020-01-01", at("2027-02-01T10:00:00"))).toBe(false);
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
   });
 
   it("cleans Indian mobile numbers", () => {

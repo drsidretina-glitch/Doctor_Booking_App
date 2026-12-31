@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node scripts/test.mjs",
+    "staff:add": "node --env-file=.env scripts/add-staff.mjs",
     "test:race": "node --env-file=.env scripts/race-test.mjs"
   },
   "dependencies": {

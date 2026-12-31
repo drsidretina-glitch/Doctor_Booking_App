@@ -7,18 +7,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Patients book appointment slots from their phones. Staff see today's queue.
 
 ## Status
-Version one is built: a patient picks a doctor, date and free 15-minute slot, enters name and phone, and gets a confirmation. The staff queue is not built yet.
+Version one is built: a patient picks a doctor, date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients, call them, mark them arrived or done, and cancel. Limits on fake bookings are not built yet.
 
 ### Commands
 - `npm run dev`: run locally at http://localhost:3000
 - `npm test`: all tests. One file: `npm test -- tests/slots.test.ts`. One test: `npm test -- -t "formats times"`
 - `npm run lint`, `npm run typecheck`, `npm run build`
 - `npm run test:race`: 20 simultaneous bookings against the real Supabase in `.env`; removes its own row
+- `npm run staff:add -- email "Name"`: give an existing Supabase login access to `/staff`
 
 ### Architecture
 - The browser never talks to Supabase. `src/app/page.tsx` and the routes in `src/app/api/` do, through `src/lib/supabase.ts` with the secret key. Row Level Security is on with no public policies.
 - Files in `supabase/migrations/` are run once each, in order, against Supabase. Never edit one that has been run; add a new file. The unique rule on doctor + date + time prevents double booking; the bookings route inserts directly and turns error `23505` into "just taken".
 - `src/lib/slots.ts` holds opening hours (9am to 7pm), India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
+- `src/lib/staff.ts` handles staff logins: Supabase Auth checks the password, the `staff` table decides who is allowed, and sessions are our own (hashed token, 12 hours). Every page and server action under `src/app/staff/` must call `getStaff()` itself.
+- Cancelling moves the row to `cancelled_appointments` through the `cancel_appointment` SQL function. Never add a "cancelled" status: the row would keep blocking its slot.
+- Patient names and phones appear only under `/staff`. The public routes return times only.
 - `tests/database.test.ts` runs the real SQL files in PGlite (in-memory Postgres).
 
 `Clinic-Booking-App-Guide.pdf` is a copy of these rules made on 2026-12-30. This file is the source of truth; the PDF does not update with it.

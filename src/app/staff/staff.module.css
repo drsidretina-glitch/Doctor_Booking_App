@@ -1,0 +1,215 @@
+.main {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  max-width: 34rem;
+  min-height: 60vh;
+  margin: -1.4rem auto 0;
+  padding: 1.25rem 1.25rem 2rem;
+  border-radius: 1.4rem 1.4rem 0 0;
+  background: var(--surface);
+}
+
+.main > * {
+  min-width: 0;
+}
+
+.main p {
+  margin: 0;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.top h1 span {
+  display: block;
+  color: var(--accent);
+  font-size: 1.0625rem;
+}
+
+.top button {
+  white-space: nowrap;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 0.5rem;
+}
+
+.days a,
+.actions a {
+  display: grid;
+  place-items: center;
+  min-height: 3rem;
+  padding: 0.25rem 0.75rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.75rem;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.days a[aria-label] {
+  padding-top: 0;
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.days a[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.filter {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.filter button {
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.counts {
+  padding: 0.7rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  font-weight: 600;
+}
+
+.empty {
+  padding: 2rem 0;
+  color: var(--muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 5.25rem 1fr;
+  gap: 0.6rem 0.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+.time {
+  color: var(--accent);
+  font-size: 1.2rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.patient {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.patient strong {
+  margin-right: 0.5rem;
+  color: var(--ink);
+  font-size: 1.2rem;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0 0.6rem;
+  border-radius: 1rem;
+  background: var(--sun);
+  color: #2b1d00;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.list li[data-status="done"] .tag {
+  background: var(--mist);
+  color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}
+
+.actions a {
+  flex: 1 1 100%;
+  color: var(--accent);
+}
+
+.actions button {
+  flex: 1;
+  font-weight: 600;
+}
+
+@media (min-width: 34rem) {
+  .actions a {
+    flex: 1 1 auto;
+  }
+}
+
+.actions .next {
+  flex: 2;
+  border-color: var(--sun);
+  background: var(--sun);
+  color: #2b1d00;
+}
+
+.actions .cancel {
+  color: var(--error);
+}
+
+.dialog {
+  width: calc(100% - 2rem);
+  max-width: 26rem;
+  padding: 1.5rem 1.25rem;
+  border: 0;
+  border-radius: 1.25rem;
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(6 63 74 / 60%);
+}
+
+.dialog h2 {
+  font-size: 1.35rem;
+}
+
+.dialog p {
+  margin: 0 0 1rem;
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.choices button {
+  min-height: 3.25rem;
+  font-weight: 600;
+}
+
+.choices .danger {
+  border-color: var(--error);
+  background: var(--error);
+  color: #fff;
+}
