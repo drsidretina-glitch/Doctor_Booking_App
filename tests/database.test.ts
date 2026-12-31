@@ -11,6 +11,7 @@ const TABLES = [
   "staff_sessions",
   "staff_login_attempts",
   "cancelled_appointments",
+  "booking_connections",
 ];
 
 beforeAll(async () => {
@@ -115,4 +116,62 @@ it("ends a staff member's sessions when their login is deleted", async () => {
   await db.query("delete from auth.users where id = $1", [STAFF_ID]);
   expect((await db.query("select * from staff_sessions")).rows).toEqual([]);
   expect((await db.query("select cancelled_by_name from cancelled_appointments")).rows).toHaveLength(1);
+});
+
+const PHONE = "9000000001";
+
+async function reserve(time: string, { name = "Asha", phone = PHONE, connection = "home", date = "2099-01-05" } = {}) {
+  const { rows } = await db.query<{ outcome: string }>("select book_appointment(2, $1, $2, $3, $4, $5) as outcome", [
+    date,
+    time,
+    name,
+    phone,
+    connection,
+  ]);
+  return rows[0].outcome;
+}
+
+it("allows 3 upcoming bookings per phone and frees the allowance again", async () => {
+  await db.exec("set role service_role");
+  const times = Array.from({ length: 20 }, (_, i) => `${10 + Math.floor(i / 4)}:${(i % 4) * 15 || "00"}`);
+  const outcomes = await Promise.all(times.map((time) => reserve(time)));
+  expect(outcomes.filter((outcome) => outcome === "booked")).toHaveLength(3);
+  expect(outcomes.filter((outcome) => outcome === "phone_limit")).toHaveLength(17);
+
+  // Repeating a booking whose reply was lost still confirms it.
+  expect(await reserve("10:00")).toBe("booked");
+  // Past visits do not count, and neither do finished ones.
+  await db.query("update appointments set status = 'done' where phone = $1 and slot_time = '10:00'", [PHONE]);
+  await book(2, "09:00", { date: "2020-01-01", phone: PHONE });
+  expect(await reserve("16:00")).toBe("booked");
+  expect(await reserve("16:15")).toBe("phone_limit");
+  await db.exec("reset role");
+});
+
+it("reports a taken slot without using up the connection's allowance", async () => {
+  expect(await reserve("16:00", { name: "Ravi", phone: "9000000002", connection: "ravi" })).toBe("taken");
+  expect((await db.query("select * from booking_connections where connection_hash = 'ravi'")).rows).toEqual([]);
+});
+
+it("allows 10 bookings an hour per connection", async () => {
+  const outcomes = [];
+  for (let i = 0; i < 11; i++) {
+    const time = `${9 + Math.floor(i / 4)}:${(i % 4) * 15 || "00"}`;
+    outcomes.push(await reserve(time, { phone: `91000000${10 + i}`, connection: "office", date: "2099-02-01" }));
+  }
+  expect(outcomes).toEqual([...Array(10).fill("booked"), "connection_limit"]);
+  const next = { phone: "9200000000", date: "2099-02-01" };
+  expect(await reserve("15:00", { ...next, connection: "elsewhere" })).toBe("booked");
+
+  await db.query("update booking_connections set booked_at = now() - interval '61 minutes'");
+  expect(await reserve("15:15", { ...next, connection: "office" })).toBe("booked");
+  await db.query("update booking_connections set booked_at = now() - interval '25 hours'");
+  expect(await reserve("15:30", { ...next, connection: "office" })).toBe("booked");
+  expect((await db.query("select * from booking_connections")).rows).toHaveLength(1);
+});
+
+it("stops the public roles from booking directly", async () => {
+  await db.exec("set role anon");
+  await expect(reserve("18:00")).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role");
 });

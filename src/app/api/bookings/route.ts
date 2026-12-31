@@ -1,7 +1,19 @@
+import { connectionHash } from "@/lib/connection";
 import { cleanPhone, daySlots } from "@/lib/slots";
 import { supabaseAdmin } from "@/lib/supabase";
 
-const UNIQUE_VIOLATION = "23505";
+// What book_appointment() in the database can answer besides "booked".
+const REFUSALS: Record<string, [status: number, message: string]> = {
+  taken: [409, "That slot was just taken, please pick another."],
+  phone_limit: [
+    429,
+    "This mobile number already has 3 upcoming appointments. Please call the hospital to book another.",
+  ],
+  connection_limit: [
+    429,
+    "Too many bookings from this connection. Please try again in an hour, or call the hospital.",
+  ],
+};
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status });
@@ -34,34 +46,22 @@ export async function POST(request: Request) {
     if (doctor.error) throw doctor.error;
     if (!doctor.data) return fail(400, "That doctor is not available. Please choose another.");
 
-    const confirmation = { doctor: doctor.data.name, date, time, name };
-
-    // Insert without checking first: the unique rule in the database decides who gets the slot.
-    const { error } = await db.from("appointments").insert({
-      doctor_id: doctorId,
-      slot_date: date,
-      slot_time: time,
-      patient_name: name,
-      phone,
+    // One step in the database: it checks the limits, and its unique rule decides who gets the slot.
+    const { data: outcome, error } = await db.rpc("book_appointment", {
+      p_doctor_id: doctorId,
+      p_date: date,
+      p_time: time,
+      p_name: name,
+      p_phone: phone,
+      p_connection: connectionHash(request.headers, process.env.SUPABASE_SECRET_KEY!),
     });
-    if (!error) return Response.json(confirmation, { status: 201 });
-    if (error.code !== UNIQUE_VIOLATION) throw error;
-
-    // If the reply to a successful booking was lost, the patient taps Book again.
-    // Confirm their own booking instead of telling them someone else took it.
-    const own = await db
-      .from("appointments")
-      .select("id")
-      .eq("doctor_id", doctorId)
-      .eq("slot_date", date)
-      .eq("slot_time", time)
-      .eq("phone", phone)
-      .eq("patient_name", name)
-      .maybeSingle();
-    if (own.error) throw own.error;
-    if (own.data) return Response.json(confirmation);
-
-    return fail(409, "That slot was just taken, please pick another.");
+    if (error) throw error;
+    if (outcome === "booked") {
+      return Response.json({ doctor: doctor.data.name, date, time, name }, { status: 201 });
+    }
+    const refusal = REFUSALS[outcome];
+    if (!refusal) throw new Error("Unknown booking outcome");
+    return fail(...refusal);
   } catch (error) {
     // Log only the code: database messages can contain patient details.
     console.error("Booking failed", (error as { code?: string }).code ?? (error as Error).name);
