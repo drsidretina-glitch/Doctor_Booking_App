@@ -7,7 +7,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Patients book appointment slots from their phones. Staff see today's queue.
 
 ## Status
-No application code exists yet: no build, lint or test commands, and no architecture to describe. When the app is scaffolded, replace this section with the real commands (including how to run a single test) and the architecture.
+Version one is built: a patient picks a doctor, date and free 15-minute slot, enters name and phone, and gets a confirmation. The staff queue is not built yet.
+
+### Commands
+- `npm run dev`: run locally at http://localhost:3000
+- `npm test`: all tests. One file: `npm test -- tests/slots.test.ts`. One test: `npm test -- -t "formats times"`
+- `npm run lint`, `npm run typecheck`, `npm run build`
+- `npm run test:race`: 20 simultaneous bookings against the real Supabase in `.env`; removes its own row
+
+### Architecture
+- The browser never talks to Supabase. `src/app/page.tsx` and the routes in `src/app/api/` do, through `src/lib/supabase.ts` with the secret key. Row Level Security is on with no public policies.
+- `supabase/migrations/0001_booking.sql` is run by hand in the Supabase SQL editor. The unique rule on doctor + date + time prevents double booking; the bookings route inserts directly and turns error `23505` into "just taken".
+- `src/lib/slots.ts` holds opening hours, India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
+- `tests/database.test.ts` runs the real SQL file in PGlite (in-memory Postgres).
 
 `Clinic-Booking-App-Guide.pdf` is a copy of these rules made on 2026-12-30. This file is the source of truth; the PDF does not update with it.
 

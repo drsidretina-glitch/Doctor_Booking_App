@@ -1,0 +1,90 @@
+.main {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.main > * {
+  min-width: 0;
+}
+
+.main h1 {
+  margin: 0;
+}
+
+.doctors {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.doctors button {
+  text-align: left;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  font-weight: 400;
+}
+
+.period {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.details {
+  display: grid;
+  gap: 1rem;
+  scroll-margin-bottom: 1rem;
+}
+
+.details h2 {
+  margin: 0;
+}
+
+.primary {
+  min-height: 3.5rem;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.error {
+  margin: 0 0 0.5rem;
+  color: var(--error);
+  font-weight: 600;
+}
+
+.confirmed h1 {
+  margin-bottom: 1.5rem;
+  outline: none;
+}
+
+.confirmed dt {
+  color: var(--muted);
+}
+
+.confirmed dd {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

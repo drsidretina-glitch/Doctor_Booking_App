@@ -1,0 +1,65 @@
+export const DAYS_AHEAD = 30;
+
+const OPEN_MINUTE = 9 * 60;
+const CLOSE_MINUTE = 17 * 60;
+const SLOT_MINUTES = 15;
+// India has no daylight saving, so its offset from UTC never changes.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Every slot start as "HH:MM", 09:00 to 16:45. */
+export const ALL_SLOTS: string[] = [];
+for (let m = OPEN_MINUTE; m < CLOSE_MINUTE; m += SLOT_MINUTES) {
+  const hours = String(Math.floor(m / 60)).padStart(2, "0");
+  const minutes = String(m % 60).padStart(2, "0");
+  ALL_SLOTS.push(`${hours}:${minutes}`);
+}
+
+function istNow(now: Date) {
+  const iso = new Date(now.getTime() + IST_OFFSET_MS).toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
+/** First and last bookable dates in India, as "YYYY-MM-DD". */
+export function bookingWindow(now: Date) {
+  const last = new Date(now.getTime() + DAYS_AHEAD * 24 * 60 * 60 * 1000);
+  return { first: istNow(now).date, last: istNow(last).date };
+}
+
+export function isBookableDate(date: string, now: Date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  // Reject dates that do not exist, such as 2027-02-30.
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
+  const { first, last } = bookingWindow(now);
+  return date >= first && date <= last;
+}
+
+/** Slots on a date that have not started yet, minus the booked ones. */
+export function freeSlots(date: string, booked: string[], now: Date) {
+  if (!isBookableDate(date, now)) return [];
+  const today = istNow(now);
+  // Postgres returns times as "HH:MM:SS".
+  const taken = new Set(booked.map((time) => time.slice(0, 5)));
+  return ALL_SLOTS.filter((slot) => !taken.has(slot) && (date !== today.date || slot > today.time));
+}
+
+/** Returns the 10-digit Indian mobile number, or null if it is not one. */
+export function cleanPhone(input: string) {
+  const digits = input.replace(/[\s().-]/g, "").replace(/^(\+91|91(?=\d{10}$)|0)/, "");
+  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+
+export function formatTime(slot: string) {
+  const [hours, minutes] = slot.split(":").map(Number);
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
+}
+
+export function formatDate(date: string) {
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
