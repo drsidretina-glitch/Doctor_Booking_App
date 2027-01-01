@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { groupByDate, type Appointment, type Status } from "@/lib/queue";
 import { findService } from "@/lib/services";
 import { addDays, dateParts, formatTime } from "@/lib/slots";
 import shared from "../booking.module.css";
@@ -10,24 +11,19 @@ import { cancelAppointment, setStatus, signOut, type ActionResult } from "./acti
 import styles from "./staff.module.css";
 
 export type Doctor = { id: number; name: string };
-export type Appointment = {
-  id: number;
-  doctor_id: number;
-  slot_time: string;
-  patient_name: string;
-  phone: string;
-  status: "booked" | "arrived" | "done";
-  /** Null for bookings made before reasons were saved. */
-  reason: string | null;
-};
+export type View = "day" | "upcoming" | "past";
 
 type Props = {
   staffName: string;
+  view: View;
+  /** The day shown in the day view. */
   date: string;
   today: string;
   doctors: Doctor[];
   /** Null when the list could not be loaded. */
   appointments: Appointment[] | null;
+  /** Set when there are older past appointments to load. */
+  olderHref: string | null;
 };
 
 const REFRESH_MS = 30_000;
@@ -45,7 +41,37 @@ function formatPhone(phone: string) {
   return `${phone.slice(0, 5)} ${phone.slice(5)}`;
 }
 
-export function StaffQueue({ staffName, date, today, doctors, appointments }: Props) {
+const VIEWS: { view: View; label: string; href: string }[] = [
+  { view: "day", label: "Day", href: "/staff" },
+  { view: "upcoming", label: "Upcoming", href: "/staff?view=upcoming" },
+  { view: "past", label: "Past", href: "/staff?view=past" },
+];
+
+function statusLabel(status: Status, date: string, today: string) {
+  if (status === "cancelled") return "Cancelled";
+  if (status === "done") return "Done";
+  if (status === "arrived") return date === today ? "Waiting" : "Arrived";
+  // The day is over and nobody marked the patient as arrived.
+  return date < today ? "Not marked" : "Booked";
+}
+
+function relativeDay(date: string, today: string) {
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  if (date === addDays(today, -1)) return "Yesterday";
+  return "";
+}
+
+function dayTitle(date: string, today: string) {
+  const { weekday, day, month, year } = dateParts(date);
+  return `${weekday}, ${day} ${month}${year === dateParts(today).year ? "" : ` ${year}`}`;
+}
+
+function countLabel(count: number) {
+  return `${count} ${count === 1 ? "appointment" : "appointments"}`;
+}
+
+export function StaffQueue({ staffName, view, date, today, doctors, appointments, olderHref }: Props) {
   const router = useRouter();
   const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
   const [doctorId, setDoctorId] = useState<number | null>(null);
@@ -90,20 +116,92 @@ export function StaffQueue({ staffName, date, today, doctors, appointments }: Pr
   }
 
   const isToday = date === today;
-  const { weekday, day, month, year } = dateParts(date);
-  const relative =
-    date === today ? "Today" : date === addDays(today, 1) ? "Tomorrow" : date === addDays(today, -1) ? "Yesterday" : "";
+  const relative = relativeDay(date, today);
   const doctorNames = new Map(doctors.map((doctor) => [doctor.id, doctor.name]));
   const shown = (appointments ?? []).filter(({ doctor_id }) => doctorId === null || doctor_id === doctorId);
   const count = (status: Appointment["status"]) => shown.filter((item) => item.status === status).length;
+
+  function renderItem(item: Appointment) {
+    const isToday = item.slot_date === today;
+    const busy = pending && busyId === item.id;
+    return (
+      <li key={item.id} data-status={item.status} aria-busy={busy}>
+        <p className={styles.time}>{formatTime(item.slot_time.slice(0, 5))}</p>
+        <div className={styles.patient}>
+          <p>
+            <strong>{item.patient_name}</strong>
+            {(view !== "day" || item.status !== "booked") && (
+              <span className={styles.tag}>{statusLabel(item.status, item.slot_date, today)}</span>
+            )}
+          </p>
+          <p>{doctorNames.get(item.doctor_id)}</p>
+          {item.reason && <p>{findService(item.reason)?.label ?? item.reason}</p>}
+          {item.cancelled_by_name && <p>Cancelled by {item.cancelled_by_name}</p>}
+        </div>
+        {item.status !== "cancelled" && (
+          <div className={styles.actions}>
+            <a href={`tel:+91${item.phone}`} aria-label={`Call ${item.patient_name}, ${formatPhone(item.phone)}`}>
+              Call {formatPhone(item.phone)}
+            </a>
+            {isToday && item.status === "booked" && (
+              <button
+                type="button"
+                className={styles.next}
+                disabled={pending}
+                onClick={() => run(item.id, () => setStatus(item.id, "arrived"))}
+              >
+                Arrived
+              </button>
+            )}
+            {isToday && item.status === "arrived" && (
+              <button
+                type="button"
+                className={styles.next}
+                disabled={pending}
+                onClick={() => run(item.id, () => setStatus(item.id, "done"))}
+              >
+                Mark done
+              </button>
+            )}
+            {isToday && item.status !== "booked" && (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  run(item.id, () => setStatus(item.id, item.status === "done" ? "arrived" : "booked"))
+                }
+              >
+                Undo
+              </button>
+            )}
+            {item.slot_date >= today && item.status === "booked" && (
+              <button
+                type="button"
+                className={styles.cancel}
+                disabled={pending}
+                onClick={() => askToCancel(item)}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  }
 
   return (
     <>
       <div className={styles.top}>
         <h1>
-          {relative && <span>{relative}</span>}
-          {weekday}, {day} {month}
-          {year !== dateParts(today).year && ` ${year}`}
+          {view === "day" ? (
+            <>
+              {relative && <span>{relative}</span>}
+              {dayTitle(date, today)}
+            </>
+          ) : (
+            `${view === "upcoming" ? "Upcoming" : "Past"} appointments`
+          )}
         </h1>
         <form action={signOut}>
           <button type="submit" aria-label={`Sign out ${staffName}`}>
@@ -112,17 +210,32 @@ export function StaffQueue({ staffName, date, today, doctors, appointments }: Pr
         </form>
       </div>
 
-      <nav aria-label="Choose a day" className={styles.days}>
-        <Link href={`/staff?date=${addDays(date, -1)}`} prefetch={false} aria-label="Previous day">
-          ‹
-        </Link>
-        <Link href="/staff" prefetch={false} aria-current={isToday ? "date" : undefined}>
-          Today
-        </Link>
-        <Link href={`/staff?date=${addDays(date, 1)}`} prefetch={false} aria-label="Next day">
-          ›
-        </Link>
+      <nav aria-label="Choose a list" className={`${styles.days} ${styles.views}`}>
+        {VIEWS.map((option) => (
+          <Link
+            key={option.view}
+            href={option.href}
+            prefetch={false}
+            aria-current={option.view === view ? "page" : undefined}
+          >
+            {option.label}
+          </Link>
+        ))}
       </nav>
+
+      {view === "day" && (
+        <nav aria-label="Choose a day" className={styles.days}>
+          <Link href={`/staff?date=${addDays(date, -1)}`} prefetch={false} aria-label="Previous day">
+            ‹
+          </Link>
+          <Link href="/staff" prefetch={false} aria-current={isToday ? "date" : undefined}>
+            Today
+          </Link>
+          <Link href={`/staff?date=${addDays(date, 1)}`} prefetch={false} aria-label="Next day">
+            ›
+          </Link>
+        </nav>
+      )}
 
       {doctors.length > 1 && (
         <div role="group" aria-label="Show patients of" className={styles.filter}>
@@ -159,83 +272,43 @@ export function StaffQueue({ staffName, date, today, doctors, appointments }: Pr
           Could not load the appointments. Trying again in a few seconds.
         </p>
       ) : shown.length === 0 ? (
-        <p className={styles.empty}>No appointments {doctorId === null ? "" : "for this doctor "}on this day.</p>
+        <p className={styles.empty}>
+          No appointments {doctorId === null ? "" : "for this doctor "}
+          {view === "day" ? "on this day" : view === "upcoming" ? "after today" : "before today"}.
+        </p>
+      ) : view !== "day" ? (
+        groupByDate(shown).map((group) => {
+          const near = relativeDay(group.date, today);
+          const cancelled = group.items.filter((item) => item.status === "cancelled").length;
+          return (
+            <section key={group.date}>
+              <h2 className={styles.date}>
+                {near && `${near}, `}
+                {dayTitle(group.date, today)}
+                <span>
+                  {countLabel(group.items.length - cancelled)}
+                  {cancelled > 0 && `, ${cancelled} cancelled`}
+                </span>
+              </h2>
+              <ol className={styles.list}>{group.items.map(renderItem)}</ol>
+            </section>
+          );
+        })
       ) : (
         <>
           <p className={styles.counts}>
             {isToday
               ? `${count("arrived")} waiting · ${count("booked")} to come · ${count("done")} done`
-              : `${shown.length} ${shown.length === 1 ? "appointment" : "appointments"}`}
+              : countLabel(shown.length)}
           </p>
-          <ol className={styles.list}>
-            {shown.map((item) => {
-              const busy = pending && busyId === item.id;
-              return (
-                <li key={item.id} data-status={item.status} aria-busy={busy}>
-                  <p className={styles.time}>{formatTime(item.slot_time.slice(0, 5))}</p>
-                  <div className={styles.patient}>
-                    <p>
-                      <strong>{item.patient_name}</strong>
-                      {item.status !== "booked" && (
-                        <span className={styles.tag}>
-                          {item.status === "done" ? "Done" : isToday ? "Waiting" : "Arrived"}
-                        </span>
-                      )}
-                    </p>
-                    <p>{doctorNames.get(item.doctor_id)}</p>
-                    {item.reason && <p>{findService(item.reason)?.label ?? item.reason}</p>}
-                  </div>
-                  <div className={styles.actions}>
-                    <a href={`tel:+91${item.phone}`} aria-label={`Call ${item.patient_name}, ${formatPhone(item.phone)}`}>
-                      Call {formatPhone(item.phone)}
-                    </a>
-                    {isToday && item.status === "booked" && (
-                      <button
-                        type="button"
-                        className={styles.next}
-                        disabled={pending}
-                        onClick={() => run(item.id, () => setStatus(item.id, "arrived"))}
-                      >
-                        Arrived
-                      </button>
-                    )}
-                    {isToday && item.status === "arrived" && (
-                      <button
-                        type="button"
-                        className={styles.next}
-                        disabled={pending}
-                        onClick={() => run(item.id, () => setStatus(item.id, "done"))}
-                      >
-                        Mark done
-                      </button>
-                    )}
-                    {isToday && item.status !== "booked" && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() =>
-                          run(item.id, () => setStatus(item.id, item.status === "done" ? "arrived" : "booked"))
-                        }
-                      >
-                        Undo
-                      </button>
-                    )}
-                    {date >= today && item.status === "booked" && (
-                      <button
-                        type="button"
-                        className={styles.cancel}
-                        disabled={pending}
-                        onClick={() => askToCancel(item)}
-                      >
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+          <ol className={styles.list}>{shown.map(renderItem)}</ol>
         </>
+      )}
+
+      {olderHref && (
+        <Link href={olderHref} prefetch={false} scroll={false} className={styles.older}>
+          Show older
+        </Link>
       )}
 
       <dialog ref={dialogRef} aria-labelledby="cancel-title" className={styles.dialog}>
@@ -245,7 +318,7 @@ export function StaffQueue({ staffName, date, today, doctors, appointments }: Pr
             <p>
               <strong>{cancelling.patient_name}</strong>
               <br />
-              {formatTime(cancelling.slot_time.slice(0, 5))}, {weekday}, {day} {month}
+              {formatTime(cancelling.slot_time.slice(0, 5))}, {dayTitle(cancelling.slot_date, today)}
               <br />
               {doctorNames.get(cancelling.doctor_id)}
             </p>

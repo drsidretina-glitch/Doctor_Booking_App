@@ -42,7 +42,12 @@
   gap: 0.5rem;
 }
 
+.views {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .days a,
+.older,
 .actions a {
   display: grid;
   place-items: center;
@@ -84,6 +89,20 @@
   border-radius: 0.75rem;
   background: var(--mist);
   font-weight: 600;
+}
+
+.date {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  font-size: 1.0625rem;
+}
+
+.date span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .empty {
@@ -141,6 +160,21 @@
 .list li[data-status="done"] .tag {
   background: var(--mist);
   color: var(--accent);
+}
+
+.list li[data-status="booked"] .tag {
+  background: var(--mist);
+  color: var(--ink);
+}
+
+.list li[data-status="cancelled"] .tag {
+  background: #fbe3e1;
+  color: #8a1c16;
+}
+
+.list li[data-status="cancelled"] .time,
+.list li[data-status="cancelled"] strong {
+  color: var(--muted);
 }
 
 .actions {

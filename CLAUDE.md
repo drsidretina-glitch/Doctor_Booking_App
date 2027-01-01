@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Patients book appointment slots from their phones. Staff see today's queue.
 
 ## Status
-Version one is built: a patient picks what they need (retina, cataract or glaucoma, or general check-up), gets the matching doctor recommended but can switch, picks a date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients and their reason for visiting, call them, mark them arrived or done, and cancel.
+Version one is built: a patient picks what they need (retina, cataract or glaucoma, or general check-up), gets the matching doctor recommended but can switch, picks a date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients and their reason for visiting, call them, mark them arrived or done, and cancel. They can also list all upcoming and all past bookings with their status.
 
 ### Commands
 - `npm run dev`: run locally at http://localhost:3000
@@ -24,6 +24,7 @@ Version one is built: a patient picks what they need (retina, cataract or glauco
 - `src/lib/slots.ts` holds opening hours (9am to 7pm), India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
 - `src/lib/services.ts` lists the reasons for a visit and the doctor id recommended for each: retina goes to Dr. Siddharth Pawar; cataract, glaucoma and general go to Dr. Uma Pawar. The chosen id is saved in `appointments.reason` (empty on older bookings), so never rename one that has been used. Adding a reason needs no migration.
 - `src/lib/staff.ts` handles staff logins: Supabase Auth checks the password, the `staff` table decides who is allowed, and sessions are our own (hashed token, 12 hours). Every page and server action under `src/app/staff/` must call `getStaff()` itself.
+- `/staff` has three views: Day (the default, today's queue), `?view=upcoming` (after today) and `?view=past` (before today, newest first, 100 at a time). The lists also include rows from `cancelled_appointments`; "cancelled" is only a label added in `src/app/staff/page.tsx`, not a stored status. Sorting, grouping and reading past Supabase's 1000-row limit are in `src/lib/queue.ts`.
 - Cancelling moves the row to `cancelled_appointments` through the `cancel_appointment` SQL function. Never add a "cancelled" status: the row would keep blocking its slot.
 - Patient names, phones and reasons for visiting appear only under `/staff`. The public routes return times only.
 - `tests/database.test.ts` runs every file in `supabase/migrations/` in PGlite (in-memory Postgres), so a new migration is tested without touching Supabase.
