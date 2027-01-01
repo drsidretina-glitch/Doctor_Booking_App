@@ -11,6 +11,12 @@
   padding: 1rem 1.25rem 2.5rem;
 }
 
+@media (min-width: 60rem) {
+  .inner {
+    max-width: 72rem;
+  }
+}
+
 .eye {
   position: absolute;
   top: -26px;

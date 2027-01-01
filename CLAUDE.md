@@ -22,7 +22,9 @@ Version one is built: a patient picks what they need (retina, cataract or glauco
 - The browser never talks to Supabase. `src/app/page.tsx`, the routes in `src/app/api/` and the server code for `/staff` do, through `src/lib/supabase.ts` with the secret key. Row Level Security is on with no public policies.
 - Files in `supabase/migrations/` are run once each, in order, against Supabase. Never edit one that has been run; add a new file. The unique rule on doctor + date + time prevents double booking; the bookings route calls the `book_appointment` SQL function, which also enforces the limits: 3 upcoming bookings per phone, 10 per hour per connection. The numbers live in the SQL; the messages in the route repeat them.
 - `src/lib/slots.ts` holds opening hours (9am to 7pm), India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
-- `src/lib/services.ts` lists the reasons for a visit and the doctor id recommended for each: retina goes to Dr. Siddharth Pawar; cataract, glaucoma and general go to Dr. Uma Pawar. The chosen id is saved in `appointments.reason` (empty on older bookings), so never rename one that has been used. Adding a reason needs no migration.
+- The booking page (`src/app/BookingForm.tsx`) has three steps: need and doctor, day and time, details. Steps 2 and 3 have their own address (`#time`, `#details`) so the phone's back button goes back one step; a step only opens once its earlier choices are made. On phones the summary is a bar at the bottom; from 60rem wide it is a card beside the steps.
+- `src/app/Eye.tsx` is the animated eye on the welcome and confirmation screens. Its lids are the background colour, so keep it on `--deep`.
+- `src/lib/services.ts` lists the reasons for a visit and the doctor id recommended for each: retina goes to Dr. Siddharth Pawar; cataract, glaucoma and general go to Dr. Uma Pawar. The chosen id is saved in `appointments.reason` (empty on older bookings), so never rename one that has been used. Adding a reason needs no migration, only a drawing in `src/app/ServiceArt.tsx`.
 - `src/lib/staff.ts` handles staff logins: Supabase Auth checks the password, the `staff` table decides who is allowed, and sessions are our own (hashed token, 12 hours). Every page and server action under `src/app/staff/` must call `getStaff()` itself.
 - `/staff` has three views: Day (the default, today's queue), `?view=upcoming` (after today) and `?view=past` (before today, newest first, 100 at a time). `src/app/staff/load.ts` reads the data, and its callers must check `getStaff()` first. The lists also include rows from `cancelled_appointments`; "cancelled" is only a label added there, not a stored status.
 - `src/lib/queue.ts` holds the queue rules: who is next (longest waiting, else the next booking not more than 15 minutes late), waiting time, search terms, sorting, and reading past Supabase's 1000-row limit.
@@ -50,7 +52,7 @@ Version one is built: a patient picks what they need (retina, cataract or glauco
 - Two people must never get the same slot. Enforce this in the database, not only in the UI.
 
 ## Design
-- Mobile first.
+- Mobile first, and it must also work well on laptops and desktops.
 - Buttons must be big enough to tap easily, and text must be readable.
 
 ## Security

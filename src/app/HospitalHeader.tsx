@@ -4,7 +4,7 @@ export function HospitalHeader() {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
-        <svg viewBox="0 0 250 250" aria-hidden="true" className={styles.eye}>
+        <svg viewBox="0 0 250 250" aria-hidden="true" className={styles.eye} data-brand-eye>
           <g fill="none">
             <circle cx="125" cy="125" r="118" stroke="#0f6472" strokeWidth="2" />
             <circle cx="125" cy="125" r="84" stroke="#12798a" strokeWidth="46" strokeDasharray="3 5" />

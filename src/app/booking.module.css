@@ -1,67 +1,264 @@
 .main {
   position: relative;
-  display: grid;
-  gap: 1.25rem;
   max-width: 34rem;
   min-height: 60vh;
-  align-content: start;
   margin: -1.4rem auto 0;
   padding: 1.25rem 1.25rem 0;
   border-radius: 1.4rem 1.4rem 0 0;
   background: var(--surface);
 }
 
-.main > * {
-  min-width: 0;
+@media (min-width: 60rem) {
+  .main:has(.book) {
+    max-width: 72rem;
+  }
 }
 
-.main h1 {
-  outline: none;
-  scroll-margin-top: 1.5rem;
+/* The welcome and confirmation screens bring their own, larger eye. */
+body:has(.hero, .confirmed) [data-brand-eye] {
+  display: none;
 }
 
-.services {
+/* Otherwise a hairline of white shows where they meet the header. */
+.main:has(.hero, .confirmed) {
+  background: var(--deep);
+}
+
+/* Fills the white panel and both sides of it, so it joins up with the header. */
+.hero,
+.main .confirmed {
+  margin: -1.25rem -1.25rem 0;
+  background: var(--deep);
+  box-shadow: 0 0 0 100vmax var(--deep);
+  clip-path: inset(0 -100vmax);
+  color: #fff;
+}
+
+.hero {
   display: grid;
+  grid-template-columns: 1fr 9.5rem;
+  align-items: center;
   gap: 0.5rem;
+  padding: 0.25rem 1.25rem 2.4rem;
 }
 
-.services button {
-  min-height: 3.5rem;
-  padding: 0.6rem 0.9rem;
-  font-size: 1.125rem;
+.hero h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.hero h1 span {
+  display: block;
+  color: var(--sun);
+}
+
+.sheet {
+  position: relative;
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem;
+  background: var(--surface);
+}
+
+.hero + .sheet {
+  margin-top: -1.4rem;
+  padding-top: 1.1rem;
+  border-radius: 1.4rem 1.4rem 0 0;
+}
+
+.step {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  padding-bottom: 1.5rem;
+}
+
+.step > * {
+  min-width: 0;
+  animation: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.9rem);
+  }
+}
+
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  color: var(--muted);
+}
+
+.guide p {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.guide button {
   font-weight: 600;
+  color: var(--accent);
+}
+
+.guide div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+}
+
+.guide i {
+  height: 0.4rem;
+  border-radius: 1rem;
+  background: var(--line);
+}
+
+.guide [data-step="1"] i:nth-child(-n + 1),
+.guide [data-step="2"] i:nth-child(-n + 2),
+.guide [data-step="3"] i:nth-child(-n + 3) {
+  background: var(--sun);
+}
+
+.title {
+  margin: 0;
+  outline: none;
+  font-size: 1.55rem;
   line-height: 1.2;
+}
+
+.step h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.services,
+.doctors {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.services button,
+.doctors button {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem;
+  border-radius: 1.1rem;
+  line-height: 1.3;
   text-align: left;
+  transition: transform 120ms, background-color 160ms, border-color 160ms;
+}
+
+.services button:active,
+.doctors button:active {
+  transform: scale(0.98);
+}
+
+.services svg {
+  flex: none;
+  width: 4.25rem;
+}
+
+.services b,
+.doctors b {
+  display: block;
+  font-size: 1.2rem;
+  line-height: 1.2;
 }
 
 .doctors {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-  gap: 0.5rem;
+  /* Keeps the cards clear of the bar when they scroll into view. */
+  scroll-margin-bottom: 7rem;
 }
 
 .doctors button {
-  padding: 0.6rem 0.9rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: left;
+  width: 100%;
 }
 
-.doctors span {
+.doctors button + button {
+  margin-top: 0.6rem;
+}
+
+.initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  border: 3px solid var(--sun);
+  border-radius: 50%;
+  background: var(--deep);
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.recommended {
   display: block;
-  font-size: 1rem;
-  font-weight: 400;
-}
-
-.doctors .recommended {
   width: fit-content;
-  margin-top: 0.4rem;
+  margin-top: 0.3rem;
   padding: 0.1rem 0.6rem;
   border-radius: 1rem;
   background: var(--sun);
   color: #2b1d00;
   font-weight: 600;
+}
+
+/* A bar at the bottom of the phone, once there is something to continue with. */
+.summary {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 -1.25rem;
+  padding: 0.8rem 1.25rem 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  animation: rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.summary[data-ready="false"],
+.summary h2,
+.summary dl {
+  display: none;
+}
+
+.summary p {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.summary strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+
+.summary[data-step="2"] strong {
+  font-size: 1.3rem;
+}
+
+.summary .primary {
+  flex: none;
+  width: auto;
+  padding: 0 1.5rem;
+}
+
+.chosen {
+  padding: 0.8rem 1rem;
+  border-radius: 1rem;
+  background: var(--mist);
+}
+
+.chosen strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.6rem;
+  line-height: 1.1;
 }
 
 .days {
@@ -154,31 +351,6 @@
   font-weight: 600;
 }
 
-.bar {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0 -1.25rem;
-  padding: 0.8rem 1.25rem 1rem;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.bar p {
-  margin: 0;
-  white-space: nowrap;
-  line-height: 1.25;
-}
-
-.bar strong {
-  display: block;
-  color: var(--accent);
-  font-size: 1.3rem;
-}
-
 .primary {
   display: grid;
   place-items: center;
@@ -191,32 +363,6 @@
   font-size: 1.15rem;
   font-weight: 700;
   text-decoration: none;
-}
-
-.bar .primary {
-  width: auto;
-  padding: 0 1.75rem;
-}
-
-.summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.8rem 1rem;
-  border-radius: 0.75rem;
-  background: var(--mist);
-}
-
-.summary p {
-  margin: 0;
-}
-
-.summary strong {
-  display: block;
-  color: var(--accent);
-  font-size: 1.6rem;
-  line-height: 1.1;
 }
 
 .details {
@@ -273,13 +419,11 @@
 .main .confirmed {
   display: grid;
   gap: 0.75rem;
+  justify-content: center;
+  grid-template-columns: minmax(0, 31.5rem);
   align-content: start;
   min-height: calc(100vh - 5.2rem);
-  /* Fills the white panel so the ticket stands out on the header colour. */
-  margin: -1.25rem -1.25rem 0;
-  padding: 0.75rem 1.25rem 2rem;
-  background: var(--deep);
-  color: #fff;
+  padding: 0 1.25rem 2rem;
 }
 
 .confirmed p {
@@ -287,14 +431,18 @@
 }
 
 .success {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
+  display: grid;
+  justify-items: center;
+  text-align: center;
 }
 
 .success svg {
-  flex: none;
-  width: 3rem;
+  width: 11rem;
+  margin: -0.75rem 0;
+}
+
+.success h1 {
+  outline: none;
 }
 
 .ticket {
@@ -369,4 +517,122 @@
   background: none;
   color: #fff;
   font-weight: 600;
+}
+
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: 1fr 18rem;
+    padding: 0 3rem 2.4rem 1.25rem;
+  }
+
+  .hero h1 {
+    font-size: 3.2rem;
+  }
+
+  .sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+    gap: 2.5rem;
+    min-height: 32rem;
+  }
+
+  .sheet,
+  .hero + .sheet {
+    padding: 1.5rem 1.25rem 3rem;
+  }
+
+  .services {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .services button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 1.1rem;
+  }
+
+  .services svg {
+    width: 6rem;
+  }
+
+  .doctors {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .doctors button + button {
+    margin-top: 0;
+  }
+
+  .details {
+    max-width: 28rem;
+  }
+
+  /* The summary card says the same. */
+  .chosen {
+    display: none;
+  }
+
+  .summary,
+  .summary[data-ready="false"] {
+    top: 1.5rem;
+    bottom: auto;
+    display: block;
+    margin: 0;
+    padding: 1.4rem;
+    border: 0;
+    border-radius: 1.25rem;
+    background: var(--mist);
+  }
+
+  .summary h2,
+  .summary dl {
+    display: block;
+  }
+
+  .summary p {
+    display: none;
+  }
+
+  .summary dl {
+    margin: 0;
+  }
+
+  .summary dt {
+    color: var(--muted);
+  }
+
+  .summary dd {
+    margin: 0 0 0.7rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+
+  .summary dd[data-empty="true"] {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .summary .primary {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step > *,
+  .summary {
+    animation: none;
+  }
+
+  .services button,
+  .doctors button {
+    transition: none;
+  }
+
+  .services button:active,
+  .doctors button:active {
+    transform: none;
+  }
 }
