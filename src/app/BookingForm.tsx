@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { SERVICES, findService } from "@/lib/services";
-import { cleanPhone, dateParts, formatDate, formatTime } from "@/lib/slots";
+import { bookingDates, cleanPhone, dateParts, formatDate, formatTime } from "@/lib/slots";
 import styles from "./booking.module.css";
 import { Eye } from "./Eye";
 import { ServiceArt } from "./ServiceArt";
 
 export type Doctor = { id: number; name: string };
 
-type Props = { doctors: Doctor[]; dates: string[] };
+type Props = { doctors: Doctor[] };
 type SlotResult = { key: string; free: string[]; booked: string[]; error?: string };
 type Confirmation = { doctor: string; date: string; time: string; name: string };
 type Step = 1 | 2 | 3;
@@ -44,7 +44,10 @@ function specialities(doctorId: number) {
   return SERVICES.filter((service) => service.doctorId === doctorId).map(({ short }) => short);
 }
 
-export function BookingForm({ doctors, dates }: Props) {
+export function BookingForm({ doctors }: Props) {
+  // Worked out on the phone, because the page itself can be a copy from yesterday.
+  // Only shown from step 2, so it never differs from what the server sent.
+  const [dates] = useState(() => bookingDates(new Date()));
   const [wantedStep, setWantedStep] = useState<Step>(1);
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [doctorId, setDoctorId] = useState<number | null>(null);
