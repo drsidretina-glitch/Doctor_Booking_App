@@ -10,9 +10,45 @@ export type Appointment = {
   status: Status;
   /** Null for bookings made before reasons were saved. */
   reason: string | null;
+  /** When staff marked the patient as arrived. */
+  arrived_at?: string | null;
   /** Only on cancelled ones. */
   cancelled_by_name?: string;
 };
+
+/** Patients this late no longer count as the next to arrive, unless nobody else is left. */
+const LATE_MINUTES = 15;
+
+/** Who staff should deal with next: whoever has waited longest, else the next booking to arrive. */
+export function nextPatient(list: Appointment[], now: number): Appointment | null {
+  const waiting = list.filter((item) => item.status === "arrived");
+  if (waiting.length > 0) {
+    // No arrival time yet means they were marked a moment ago.
+    const since = (item: Appointment) => (item.arrived_at ? Date.parse(item.arrived_at) : Infinity);
+    return waiting.reduce((first, item) => (since(item) < since(first) ? item : first));
+  }
+  const coming = list.filter((item) => item.status === "booked");
+  const due = (item: Appointment) => Date.parse(`${item.slot_date}T${item.slot_time.slice(0, 5)}:00+05:30`);
+  return coming.find((item) => due(item) >= now - LATE_MINUTES * 60_000) ?? coming[0] ?? null;
+}
+
+/** Whole minutes since the patient arrived, or null if that is not known. */
+export function waitedMinutes(arrivedAt: string | null | undefined, now: number) {
+  return arrivedAt ? Math.max(0, Math.floor((now - Date.parse(arrivedAt)) / 60_000)) : null;
+}
+
+export type SearchTerm = { column: "patient_name" | "phone"; pattern: string };
+
+/** What to look for, or null while the text is too short. */
+export function searchTerm(text: string): SearchTerm | null {
+  if (/^[\d\s+()-]+$/.test(text)) {
+    const digits = text.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    return digits.length >= 3 ? { column: "phone", pattern: `%${digits}%` } : null;
+  }
+  // These have a special meaning in a database search.
+  const name = text.replace(/[%_*\\]/g, "").trim().slice(0, 100);
+  return name.length >= 2 ? { column: "patient_name", pattern: `%${name}%` } : null;
+}
 
 /** Supabase returns at most this many rows per request. */
 const PAGE = 1000;

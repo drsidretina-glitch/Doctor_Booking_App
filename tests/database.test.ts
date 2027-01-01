@@ -105,6 +105,27 @@ it("lets the server change only the status, and only to a real one", async () =>
   await db.exec("reset role");
 });
 
+it("records when a patient arrived, by itself", async () => {
+  await book(1, "17:00");
+  const mark = async (status: string) => {
+    const { rows } = await db.query<{ arrived_at: Date | null }>(
+      "update appointments set status = $1 where slot_time = '17:00' returning arrived_at",
+      [status],
+    );
+    return rows[0].arrived_at?.getTime() ?? null;
+  };
+  await db.exec("set role service_role");
+  const arrived = await mark("arrived");
+  expect(arrived).not.toBeNull();
+  // Done, and undoing done, keep the first arrival time.
+  expect(await mark("done")).toBe(arrived);
+  expect(await mark("arrived")).toBe(arrived);
+  expect(await mark("booked")).toBeNull();
+  await expect(db.query("update appointments set arrived_at = now()")).rejects.toMatchObject({ code: "42501" });
+  await db.query("delete from appointments where slot_time = '17:00'");
+  await db.exec("reset role");
+});
+
 it("stops the public roles from cancelling", async () => {
   await db.exec("set role anon");
   await expect(cancel(1)).rejects.toMatchObject({ code: "42501" });

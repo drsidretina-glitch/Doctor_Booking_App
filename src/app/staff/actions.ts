@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { searchTerm, type Appointment } from "@/lib/queue";
 import { bookingWindow } from "@/lib/slots";
 import { endSession, getStaff, startSession } from "@/lib/staff";
 import { supabaseAdmin } from "@/lib/supabase";
+import { findAppointments } from "./load";
 
 export type SignInState = { error: string; email: string } | null;
 export type ActionResult = { error?: string; signedOut?: boolean };
@@ -59,6 +61,18 @@ export async function setStatus(id: number, status: string): Promise<ActionResul
     return data.length > 0 ? {} : { error: GONE };
   } catch (cause) {
     log("Changing a status failed", cause);
+    return { error: TRY_AGAIN };
+  }
+}
+
+/** An action rather than a link, so patient names never appear in an address or a server log. */
+export async function searchAppointments(text: string): Promise<ActionResult & { items?: Appointment[] }> {
+  try {
+    if (!(await getStaff())) return { signedOut: true };
+    const term = searchTerm(String(text));
+    return { items: term ? await findAppointments(term) : [] };
+  } catch (cause) {
+    log("Searching failed", cause);
     return { error: TRY_AGAIN };
   }
 }
