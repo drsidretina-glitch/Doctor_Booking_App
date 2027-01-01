@@ -170,6 +170,26 @@ it("allows 10 bookings an hour per connection", async () => {
   expect((await db.query("select * from booking_connections")).rows).toHaveLength(1);
 });
 
+it("saves the reason for the visit and keeps it when cancelled", async () => {
+  await db.query("insert into auth.users values ($1)", [STAFF_ID]);
+  await db.query("insert into staff values ($1, 'Reception')", [STAFF_ID]);
+  const reserveFor = (time: string, reason: string) =>
+    db.query("select book_appointment(2, '2099-03-01', $1, 'Meera', '9300000000', null, $2)", [time, reason]);
+
+  await db.exec("set role service_role");
+  await reserveFor("10:00", "retina");
+  await expect(reserveFor("10:15", "Not valid!")).rejects.toMatchObject({ code: "23514" });
+  const { rows } = await db.query<{ id: number; reason: string }>(
+    "select id, reason from appointments where phone = '9300000000'",
+  );
+  expect(rows).toMatchObject([{ reason: "retina" }]);
+  expect(await cancel(rows[0].id)).toBe(true);
+  await db.exec("reset role");
+
+  const record = await db.query("select reason from cancelled_appointments where phone = '9300000000'");
+  expect(record.rows).toEqual([{ reason: "retina" }]);
+});
+
 it("stops the public roles from booking directly", async () => {
   await db.exec("set role anon");
   await expect(reserve("18:00")).rejects.toMatchObject({ code: "42501" });

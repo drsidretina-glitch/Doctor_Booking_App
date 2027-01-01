@@ -1,4 +1,5 @@
 import { connectionHash } from "@/lib/connection";
+import { findService } from "@/lib/services";
 import { cleanPhone, daySlots } from "@/lib/slots";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -26,10 +27,13 @@ export async function POST(request: Request) {
   const time = String(body?.time ?? "");
   const name = String(body?.name ?? "").trim();
   const phone = cleanPhone(String(body?.phone ?? ""));
+  // Missing only from a page opened before reasons existed.
+  const reason = body?.reason ?? null;
 
   if (!Number.isSafeInteger(doctorId) || doctorId < 1) return fail(400, "Please choose a doctor.");
   if (!name || name.length > 100) return fail(400, "Please enter your name.");
   if (!phone) return fail(400, "Please enter a 10-digit mobile number.");
+  if (reason !== null && !findService(reason)) return fail(400, "Please choose what you need.");
   // Also covers bad dates, bad times and slots that have already started.
   if (!daySlots(date, [], new Date()).free.includes(time)) {
     return fail(409, "That time is no longer available, please pick another.");
@@ -54,6 +58,7 @@ export async function POST(request: Request) {
       p_name: name,
       p_phone: phone,
       p_connection: connectionHash(request.headers, process.env.SUPABASE_SECRET_KEY!),
+      p_reason: reason,
     });
     if (error) throw error;
     if (outcome === "booked") {

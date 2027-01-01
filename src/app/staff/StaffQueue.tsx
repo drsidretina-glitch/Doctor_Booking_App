@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { findService } from "@/lib/services";
 import { addDays, dateParts, formatTime } from "@/lib/slots";
 import shared from "../booking.module.css";
 import { cancelAppointment, setStatus, signOut, type ActionResult } from "./actions";
@@ -16,6 +17,8 @@ export type Appointment = {
   patient_name: string;
   phone: string;
   status: "booked" | "arrived" | "done";
+  /** Null for bookings made before reasons were saved. */
+  reason: string | null;
 };
 
 type Props = {
@@ -180,6 +183,7 @@ export function StaffQueue({ staffName, date, today, doctors, appointments }: Pr
                       )}
                     </p>
                     <p>{doctorNames.get(item.doctor_id)}</p>
+                    {item.reason && <p>{findService(item.reason)?.label ?? item.reason}</p>}
                   </div>
                   <div className={styles.actions}>
                     <a href={`tel:+91${item.phone}`} aria-label={`Call ${item.patient_name}, ${formatPhone(item.phone)}`}>

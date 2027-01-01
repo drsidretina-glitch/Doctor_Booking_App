@@ -11,7 +11,7 @@ async function loadDay(date: string) {
       db.from("doctors").select("id, name").order("name"),
       db
         .from("appointments")
-        .select("id, doctor_id, slot_time, patient_name, phone, status")
+        .select("id, doctor_id, slot_time, patient_name, phone, status, reason")
         .eq("slot_date", date)
         .order("slot_time")
         .order("doctor_id"),

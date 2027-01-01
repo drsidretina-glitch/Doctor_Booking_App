@@ -20,6 +20,20 @@
   scroll-margin-top: 1.5rem;
 }
 
+.services {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.services button {
+  min-height: 3.5rem;
+  padding: 0.6rem 0.9rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+}
+
 .doctors {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
@@ -38,6 +52,16 @@
   display: block;
   font-size: 1rem;
   font-weight: 400;
+}
+
+.doctors .recommended {
+  width: fit-content;
+  margin-top: 0.4rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--sun);
+  color: #2b1d00;
+  font-weight: 600;
 }
 
 .days {

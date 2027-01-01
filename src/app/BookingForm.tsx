@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
+import { SERVICES, findService } from "@/lib/services";
 import { cleanPhone, dateParts, formatDate, formatTime } from "@/lib/slots";
 import styles from "./booking.module.css";
 
@@ -20,7 +21,8 @@ const PERIODS = [
 const OFFLINE = "Could not connect. Check your internet and try again.";
 
 export function BookingForm({ doctors, dates }: Props) {
-  const [doctorId, setDoctorId] = useState<number | null>(doctors.length === 1 ? doctors[0].id : null);
+  const [serviceId, setServiceId] = useState<string | null>(null);
+  const [doctorId, setDoctorId] = useState<number | null>(null);
   const [date, setDate] = useState(dates[0]);
   const [time, setTime] = useState<string | null>(null);
   const [chosenPeriod, setChosenPeriod] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function BookingForm({ doctors, dates }: Props) {
   // Results carry the choice they belong to, so a late reply never shows under another date.
   const key = `${doctorId}|${date}|${refresh}`;
   const ready = doctorId !== null;
+  const service = findService(serviceId);
   const doctorName = doctors.find((doctor) => doctor.id === doctorId)?.name;
   const current = result?.key === key ? result : null;
 
@@ -88,10 +91,22 @@ export function BookingForm({ doctors, dates }: Props) {
     setError("");
   }
 
+  function chooseService(id: string) {
+    // The recommended doctor may be away; then the patient picks, unless only one is left.
+    const recommended = doctors.find((doctor) => doctor.id === findService(id)?.doctorId);
+    const doctor = recommended ?? (doctors.length === 1 ? doctors[0] : null);
+    choose(() => {
+      setServiceId(id);
+      setDoctorId(doctor?.id ?? null);
+    });
+  }
+
   function bookAnother() {
     setConfirmed(null);
     setEnteringDetails(false);
     setTime(null);
+    setServiceId(null);
+    setDoctorId(null);
     setName("");
     setRefresh((n) => n + 1);
     window.scrollTo(0, 0);
@@ -115,7 +130,7 @@ export function BookingForm({ doctors, dates }: Props) {
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doctorId, date, time, name, phone }),
+        body: JSON.stringify({ doctorId, date, time, name, phone, reason: serviceId }),
       });
       const data = await response.json();
       if (response.ok) {
@@ -167,6 +182,8 @@ export function BookingForm({ doctors, dates }: Props) {
           <dl>
             <dt>Doctor</dt>
             <dd>{confirmed.doctor}</dd>
+            <dt>Visit</dt>
+            <dd>{service?.label}</dd>
             <dt>Patient</dt>
             <dd>{confirmed.name}</dd>
           </dl>
@@ -216,6 +233,8 @@ export function BookingForm({ doctors, dates }: Props) {
             {formatDate(date)}
             <br />
             {doctorName}
+            <br />
+            {service?.label}
           </p>
           <button
             type="button"
@@ -273,22 +292,39 @@ export function BookingForm({ doctors, dates }: Props) {
       <h1>Book an appointment</h1>
 
       <fieldset>
-        <legend>Doctor</legend>
-        <div className={styles.doctors}>
-          {doctors.map((doctor) => (
-            <button
-              key={doctor.id}
-              type="button"
-              aria-label={doctor.name}
-              aria-pressed={doctor.id === doctorId}
-              onClick={() => choose(() => setDoctorId(doctor.id))}
-            >
-              {/^Dr\.? /.test(doctor.name) && <span>Dr.</span>}
-              {doctor.name.replace(/^Dr\.? /, "")}
+        <legend>What do you need?</legend>
+        <div className={styles.services}>
+          {SERVICES.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={id === serviceId} onClick={() => chooseService(id)}>
+              {label}
             </button>
           ))}
         </div>
       </fieldset>
+
+      {service && (
+        <fieldset>
+          <legend>Doctor</legend>
+          <div className={styles.doctors}>
+            {doctors.map((doctor) => {
+              const recommended = doctor.id === service.doctorId;
+              return (
+                <button
+                  key={doctor.id}
+                  type="button"
+                  aria-label={recommended ? `${doctor.name}, recommended` : doctor.name}
+                  aria-pressed={doctor.id === doctorId}
+                  onClick={() => choose(() => setDoctorId(doctor.id))}
+                >
+                  {/^Dr\.? /.test(doctor.name) && <span>Dr.</span>}
+                  {doctor.name.replace(/^Dr\.? /, "")}
+                  {recommended && <span className={styles.recommended}>Recommended</span>}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <fieldset>
         <legend>Date</legend>
@@ -316,7 +352,7 @@ export function BookingForm({ doctors, dates }: Props) {
 
       <section aria-live="polite" aria-busy={ready && !current} className={styles.times}>
         <h2>Time</h2>
-        {!ready && <p>Choose a doctor to see free times.</p>}
+        {!ready && <p>{service ? "Choose a doctor to see free times." : "Choose what you need to see free times."}</p>}
         {ready && !current && <p>Loading free times…</p>}
         {current?.error && (
           <>

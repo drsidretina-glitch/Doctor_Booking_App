@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Patients book appointment slots from their phones. Staff see today's queue.
 
 ## Status
-Version one is built: a patient picks a doctor, date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients, call them, mark them arrived or done, and cancel.
+Version one is built: a patient picks what they need (retina, cataract or glaucoma, or general check-up), gets the matching doctor recommended but can switch, picks a date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients and their reason for visiting, call them, mark them arrived or done, and cancel.
 
 ### Commands
 - `npm run dev`: run locally at http://localhost:3000
@@ -22,9 +22,10 @@ Version one is built: a patient picks a doctor, date and free 15-minute slot, en
 - The browser never talks to Supabase. `src/app/page.tsx`, the routes in `src/app/api/` and the server code for `/staff` do, through `src/lib/supabase.ts` with the secret key. Row Level Security is on with no public policies.
 - Files in `supabase/migrations/` are run once each, in order, against Supabase. Never edit one that has been run; add a new file. The unique rule on doctor + date + time prevents double booking; the bookings route calls the `book_appointment` SQL function, which also enforces the limits: 3 upcoming bookings per phone, 10 per hour per connection. The numbers live in the SQL; the messages in the route repeat them.
 - `src/lib/slots.ts` holds opening hours (9am to 7pm), India time and phone rules. Hours and phone format are also checked in the SQL, so change both together.
+- `src/lib/services.ts` lists the reasons for a visit and the doctor id recommended for each: retina goes to Dr. Siddharth Pawar; cataract, glaucoma and general go to Dr. Uma Pawar. The chosen id is saved in `appointments.reason` (empty on older bookings), so never rename one that has been used. Adding a reason needs no migration.
 - `src/lib/staff.ts` handles staff logins: Supabase Auth checks the password, the `staff` table decides who is allowed, and sessions are our own (hashed token, 12 hours). Every page and server action under `src/app/staff/` must call `getStaff()` itself.
 - Cancelling moves the row to `cancelled_appointments` through the `cancel_appointment` SQL function. Never add a "cancelled" status: the row would keep blocking its slot.
-- Patient names and phones appear only under `/staff`. The public routes return times only.
+- Patient names, phones and reasons for visiting appear only under `/staff`. The public routes return times only.
 - `tests/database.test.ts` runs every file in `supabase/migrations/` in PGlite (in-memory Postgres), so a new migration is tested without touching Supabase.
 
 `Clinic-Booking-App-Guide.pdf` is a copy of these rules made on 2026-12-30. This file is the source of truth; the PDF does not update with it.
