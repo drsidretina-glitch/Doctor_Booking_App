@@ -2,16 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { groupByDate, nextPatient, searchTerm, waitedMinutes, type Appointment, type Status } from "@/lib/queue";
 import { findService } from "@/lib/services";
 import { formatTime } from "@/lib/slots";
+import { surgeryLabel, type SurgeryPlan } from "@/lib/surgery";
 import shared from "../booking.module.css";
-import { cancelAppointment, searchAppointments, setStatus, signOut, type ActionResult } from "./actions";
+import { cancelAppointment, planSurgery, searchAppointments, setStatus, signOut, type ActionResult } from "./actions";
 import { DateStrip } from "./DateStrip";
 import { DayProgress } from "./DayProgress";
 import { countLabel, dayTitle, formatPhone, relativeDay } from "./labels";
+import { StaffNav } from "./StaffNav";
 import styles from "./staff.module.css";
+import { SurgeryDialog } from "./SurgeryDialog";
+import { Toast, type ToastMessage } from "./Toast";
+import { useRefresh } from "./useRefresh";
 
 export type Doctor = { id: number; name: string };
 export type View = "day" | "upcoming" | "past";
@@ -33,11 +38,8 @@ type Props = {
 };
 
 type Found = { text: string; items: Appointment[]; error?: string };
-type Toast = { message: string; undo?: { item: Appointment; status: Settable } };
 type Settable = "booked" | "arrived" | "done";
 
-const REFRESH_MS = 30_000;
-const TOAST_MS = 7_000;
 const LONG_WAIT_MINUTES = 30;
 const OFFLINE = "Could not connect. Check your internet and try again.";
 
@@ -54,15 +56,6 @@ const SECTIONS: { status: Status; label: string }[] = [
 ];
 
 const TOLD: Record<Settable, string> = { booked: "moved back to To come", arrived: "marked as arrived", done: "marked as done" };
-
-function watchConnection(onChange: () => void) {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-}
 
 // Wide enough for the doctors' queues to sit side by side.
 const WIDE = "(min-width: 60rem)";
@@ -82,12 +75,14 @@ function waitLabel(minutes: number) {
 export function StaffQueue(props: Props) {
   const { staffName, view, date, today, now, days, doctors, appointments, olderHref } = props;
   const router = useRouter();
-  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
+  const online = useRefresh();
   const wide = useSyncExternalStore(watchWidth, () => window.matchMedia(WIDE).matches, () => false);
   const [doctorId, setDoctorId] = useState<number | null>(null);
   const [only, setOnly] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [advising, setAdvising] = useState<Appointment | null>(null);
   const [pending, startTransition] = useTransition();
   // Shows a change straight away. It is dropped once the real list arrives, or if saving fails.
   const [changed, showChange] = useOptimistic<Record<number, Status>, [number, Status]>({}, (all, [id, status]) => ({
@@ -101,27 +96,6 @@ export function StaffQueue(props: Props) {
   // Bookings that were here when the page opened; later ones are marked New.
   const [known] = useState(() => appointments && new Set(appointments.map(({ id }) => id)));
   const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    // Refreshing while offline would replace the list with the browser's error page.
-    const refresh = () => {
-      if (document.visibilityState === "visible" && navigator.onLine) router.refresh();
-    };
-    const timer = setInterval(refresh, REFRESH_MS);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", refresh);
-    };
-  }, [router]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const canSearch = searching && searchTerm(text) !== null;
 
@@ -145,7 +119,29 @@ export function StaffQueue(props: Props) {
     };
   }, [canSearch, text, router]);
 
-  function run(item: Appointment, status: Status, action: () => Promise<ActionResult>, success: Toast) {
+  /** The search results are not part of the page, so a change does not renew them by itself. */
+  async function searchAgain() {
+    if (!canSearch) return;
+    const { items } = await searchAppointments(text);
+    if (items) startTransition(() => setFound({ text, items }));
+  }
+
+  async function saveSurgery(item: Appointment, plan: SurgeryPlan) {
+    try {
+      const result = await planSurgery(item.id, plan);
+      if (result.signedOut) router.push("/staff/login");
+      if (result.error) return result.error;
+      setAdvising(null);
+      const when = `${dayTitle(plan.surgery_date, today)}, ${formatTime(plan.surgery_time)}`;
+      setToast({ message: `${surgeryLabel(plan.kind)} planned for ${item.patient_name}: ${when}` });
+      await searchAgain();
+      return null;
+    } catch {
+      return OFFLINE;
+    }
+  }
+
+  function run(item: Appointment, status: Status, action: () => Promise<ActionResult>, success: ToastMessage) {
     setError("");
     setToast(null);
     startTransition(async () => {
@@ -155,10 +151,7 @@ export function StaffQueue(props: Props) {
         if (result.signedOut) return router.push("/staff/login");
         if (result.error) setError(result.error);
         else setToast(success);
-        if (canSearch) {
-          const reply = await searchAppointments(text);
-          if (reply.items) startTransition(() => setFound({ text, items: reply.items! }));
-        }
+        await searchAgain();
       } catch {
         setError(OFFLINE);
       }
@@ -168,7 +161,7 @@ export function StaffQueue(props: Props) {
   function change(item: Appointment, status: Settable, canUndo = true) {
     run(item, status, () => setStatus(item.id, status), {
       message: `${item.patient_name} ${TOLD[status]}`,
-      undo: canUndo ? { item: { ...item, status }, status: item.status as Settable } : undefined,
+      undo: canUndo ? () => change({ ...item, status }, item.status as Settable, false) : undefined,
     });
   }
 
@@ -240,6 +233,11 @@ export function StaffQueue(props: Props) {
             Undo
           </button>
         )}
+        {item.status !== "booked" && (
+          <button type="button" className={styles.advise} disabled={pending} onClick={() => setAdvising(item)}>
+            Advise surgery
+          </button>
+        )}
         {item.slot_date >= today && item.status === "booked" && (
           <button type="button" className={styles.cancel} disabled={pending} onClick={() => askToCancel(item)}>
             Cancel
@@ -260,6 +258,15 @@ export function StaffQueue(props: Props) {
           {item.reason && <p>{findService(item.reason)?.label ?? item.reason}</p>}
           <p>{doctorNames.get(item.doctor_id)}</p>
           <p>{formatPhone(item.phone)}</p>
+          {item.surgeries?.map(
+            (surgery) =>
+              surgery.status !== "cancelled" && (
+                <p key={surgery.id} className={styles.kind} data-group={surgery.kind}>
+                  {surgeryLabel(surgery.kind)} {surgery.status}: {dayTitle(surgery.surgery_date, today)},{" "}
+                  {formatTime(surgery.surgery_time.slice(0, 5))}
+                </p>
+              ),
+          )}
           {item.cancelled_by_name && <p>Cancelled by {item.cancelled_by_name}</p>}
         </div>
       </>
@@ -399,6 +406,7 @@ export function StaffQueue(props: Props) {
 
   return (
     <div className={styles.board}>
+      <StaffNav current="queue" />
       <div className={styles.top}>
         {searching ? (
           <input
@@ -493,22 +501,24 @@ export function StaffQueue(props: Props) {
         <button type="submit">Sign out</button>
       </form>
 
-      <div role="status" className={styles.toastArea}>
-        {toast && (
-          <div className={styles.toast}>
-            <p>{toast.message}</p>
-            {toast.undo && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => toast.undo && change(toast.undo.item, toast.undo.status, false)}
-              >
-                Undo
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <Toast toast={toast} busy={pending} onClose={closeToast} />
+
+      {advising && (
+        <SurgeryDialog
+          title="Advise surgery"
+          patient={advising.patient_name}
+          doctors={doctors}
+          start={{
+            kind: advising.reason === "retina" ? "retina" : advising.reason === "cataract_glaucoma" ? "cataract" : null,
+            doctor_id: advising.doctor_id,
+            surgery_date: "",
+            surgery_time: "",
+          }}
+          earliest={advising.slot_date}
+          onClose={() => setAdvising(null)}
+          onSave={(plan) => saveSurgery(advising, plan)}
+        />
+      )}
 
       <dialog ref={dialogRef} aria-labelledby="cancel-title" className={styles.dialog}>
         <h2 id="cancel-title">Cancel this appointment?</h2>

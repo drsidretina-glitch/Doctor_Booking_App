@@ -1,3 +1,5 @@
+import type { VisitSurgery } from "./surgery";
+
 export type Status = "booked" | "arrived" | "done" | "cancelled";
 
 export type Appointment = {
@@ -12,6 +14,8 @@ export type Appointment = {
   reason: string | null;
   /** When staff marked the patient as arrived. */
   arrived_at?: string | null;
+  /** Surgeries advised at this visit. Not on cancelled ones. */
+  surgeries?: VisitSurgery[];
   /** Only on cancelled ones. */
   cancelled_by_name?: string;
 };

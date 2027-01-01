@@ -1,13 +1,15 @@
 import "server-only";
+import type { CountRow } from "@/lib/dashboard";
 import { fetchRows, sortAppointments, wholeDays, type Appointment, type SearchTerm } from "@/lib/queue";
 import { addDays, DAYS_AHEAD } from "@/lib/slots";
+import type { Surgery, SurgeryStatus } from "@/lib/surgery";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { Doctor, View } from "./StaffQueue";
 
 // Callers must check getStaff() first: everything here returns patient details.
 
 const SHARED = "doctor_id, slot_date, slot_time, patient_name, phone, reason";
-const LIVE = `id, status, arrived_at, ${SHARED}`;
+const LIVE = `id, status, arrived_at, surgeries(id, kind, surgery_date, surgery_time, status), ${SHARED}`;
 const CANCELLED = `id:appointment_id, cancelled_by_name, ${SHARED}`;
 const STRIP_DAYS_BACK = 7;
 const SEARCH_LIMIT = 50;
@@ -103,6 +105,54 @@ export async function loadStaffPage(view: View, date: string, today: string, sho
     return { doctors, appointments: more ? wholeDays(appointments) : appointments, days, more };
   } catch (error) {
     console.error("Loading the queue failed", (error as { code?: string }).code);
+    return null;
+  }
+}
+
+/** Planned surgeries soonest first, all of them; finished ones newest first, up to `show`. */
+export async function loadSurgeries(status: SurgeryStatus, show?: number) {
+  const order = { ascending: status === "planned" };
+  try {
+    const [doctors, surgeries] = await Promise.all([
+      loadDoctors(),
+      fetchRows<Surgery>(
+        (from, to) =>
+          supabaseAdmin()
+            .from("surgeries")
+            .select("id, doctor_id, kind, surgery_date, surgery_time, status, patient_name, phone")
+            .eq("status", status)
+            .order("surgery_date", order)
+            .order("surgery_time", order)
+            .order("id", order)
+            .range(from, to),
+        // One extra row tells us whether there are older ones.
+        show && show + 1,
+      ),
+    ]);
+    const more = show !== undefined && surgeries.length > show;
+    return { doctors, surgeries: more ? surgeries.slice(0, show) : surgeries, more };
+  } catch (error) {
+    console.error("Loading surgeries failed", (error as { code?: string }).code);
+    return null;
+  }
+}
+
+/** Counts for one period, and for all time. */
+export async function loadDashboard(from: string, to: string, unit: "hour" | "day" | "month") {
+  const count = async (p_from: string, p_to: string, p_unit: string) => {
+    const { data, error } = await supabaseAdmin().rpc("dashboard_counts", { p_from, p_to, p_unit });
+    if (error) throw error;
+    return data as CountRow[];
+  };
+  try {
+    const [doctors, rows, allRows] = await Promise.all([
+      loadDoctors(),
+      count(from, to, unit),
+      count("1900-01-01", "9999-12-31", "all"),
+    ]);
+    return { doctors, rows, allRows };
+  } catch (error) {
+    console.error("Loading the dashboard failed", (error as { code?: string }).code);
     return null;
   }
 }

@@ -12,6 +12,7 @@ const TABLES = [
   "staff_login_attempts",
   "cancelled_appointments",
   "booking_connections",
+  "surgeries",
 ];
 
 beforeAll(async () => {
@@ -209,6 +210,81 @@ it("saves the reason for the visit and keeps it when cancelled", async () => {
 
   const record = await db.query("select reason from cancelled_appointments where phone = '9300000000'");
   expect(record.rows).toEqual([{ reason: "retina" }]);
+});
+
+function operate(time: string, { kind = "cataract", doctor = 1, appointment = null as number | null, date = "2098-05-04" } = {}) {
+  return db.query<{ id: number }>(
+    `insert into surgeries (appointment_id, doctor_id, kind, surgery_date, surgery_time, patient_name, phone)
+     values ($1, $2, $3, $4, $5, 'Asha', '9876543210') returning id`,
+    [appointment, doctor, kind, date, time],
+  );
+}
+
+it("allows one surgery per doctor, date and time, and frees a cancelled one", async () => {
+  await db.exec("set role service_role");
+  const { rows } = await operate("10:00");
+  await expect(operate("10:00", { kind: "retina" })).rejects.toMatchObject({ code: "23505" });
+  await operate("10:00", { doctor: 2, kind: "retina" });
+  await db.query("update surgeries set status = 'cancelled' where id = $1", [rows[0].id]);
+  await operate("10:00");
+  // Bringing the cancelled one back would clash again.
+  await expect(db.query("update surgeries set status = 'planned' where id = $1", [rows[0].id])).rejects.toMatchObject({
+    code: "23505",
+  });
+  await db.exec("reset role");
+});
+
+it("rejects bad surgeries and never changes or deletes the patient", async () => {
+  await db.exec("set role service_role");
+  await expect(operate("11:00", { kind: "general" })).rejects.toMatchObject({ code: "23514" });
+  await expect(operate("11:00", { doctor: 99 })).rejects.toMatchObject({ code: "23503" });
+  await expect(db.query("update surgeries set status = 'lost'")).rejects.toMatchObject({ code: "23514" });
+  await expect(db.query("update surgeries set patient_name = 'x'")).rejects.toMatchObject({ code: "42501" });
+  await expect(db.query("delete from surgeries")).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role");
+});
+
+it("keeps a surgery when its booking is cancelled", async () => {
+  await book(1, "09:30", { date: "2098-05-01" });
+  const visit = await db.query<{ id: number }>("select id from appointments where slot_date = '2098-05-01'");
+  const { rows } = await operate("15:00", { appointment: visit.rows[0].id });
+  await db.exec("set role service_role");
+  expect(await cancel(visit.rows[0].id)).toBe(true);
+  await db.exec("reset role");
+  const kept = await db.query("select appointment_id from surgeries where id = $1", [rows[0].id]);
+  expect(kept.rows).toEqual([{ appointment_id: null }]);
+});
+
+it("counts visits and surgeries for the dashboard", async () => {
+  await book(1, "09:00", { date: "2097-03-01" });
+  await book(1, "09:15", { date: "2097-03-01" });
+  await book(2, "14:00", { date: "2097-04-10" });
+  await db.query("update appointments set reason = 'retina', status = 'done' where slot_date = '2097-04-10'");
+  await operate("07:30", { date: "2097-04-10", doctor: 2, kind: "retina" });
+  await db.query("update surgeries set status = 'done' where surgery_date = '2097-04-10'");
+
+  await db.exec("set role service_role");
+  const counts = async (from: string, to: string, unit: string) => {
+    const { rows } = await db.query<{ counts: { bucket: string; state: string; total: number }[] }>(
+      "select dashboard_counts($1, $2, $3) as counts",
+      [from, to, unit],
+    );
+    return rows[0].counts.map(({ bucket, state, total }) => `${bucket} ${state} ${total}`).sort();
+  };
+  expect(await counts("2097-01-01", "2097-12-31", "month")).toEqual([
+    "2097-03 booked 2",
+    "2097-04 seen 1",
+    "2097-04 surgery_done 1",
+  ]);
+  expect(await counts("2097-04-10", "2097-04-10", "hour")).toEqual(["07 surgery_done 1", "14 seen 1"]);
+  expect(await counts("2097-03-01", "2097-03-31", "day")).toEqual(["2097-03-01 booked 2"]);
+  expect(await counts("2097-01-01", "2097-12-31", "all")).toHaveLength(3);
+  expect(await counts("2096-01-01", "2096-12-31", "day")).toEqual([]);
+  await db.exec("reset role");
+
+  await db.exec("set role anon");
+  await expect(counts("2097-01-01", "2097-12-31", "month")).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role");
 });
 
 it("stops the public roles from booking directly", async () => {

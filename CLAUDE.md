@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Patients book appointment slots from their phones. Staff see today's queue.
 
 ## Status
-Version one is built: a patient picks what they need (retina, cataract or glaucoma, or general check-up), gets the matching doctor recommended but can switch, picks a date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients and their reason for visiting, call them, mark them arrived or done, and cancel. They also see who is next, how long patients have waited, and all upcoming and past bookings with their status, and can search by name or phone.
+Version one is built: a patient picks what they need (retina, cataract or glaucoma, or general check-up), gets the matching doctor recommended but can switch, picks a date and free 15-minute slot, enters name and phone, and gets a confirmation. Staff sign in at `/staff` to see each day's patients and their reason for visiting, call them, mark them arrived or done, and cancel. They also see who is next, how long patients have waited, and all upcoming and past bookings with their status, and can search by name or phone. They record surgeries the doctor advises, and a dashboard shows appointments and surgeries by day, month, year and doctor.
 
 ### Commands
 - `npm run dev`: run locally at http://localhost:3000
@@ -29,6 +29,10 @@ Version one is built: a patient picks what they need (retina, cataract or glauco
 - `/staff` has three views: Day (the default, today's queue), `?view=upcoming` (after today) and `?view=past` (before today, newest first, 100 at a time). `src/app/staff/load.ts` reads the data, and its callers must check `getStaff()` first. The lists also include rows from `cancelled_appointments`; "cancelled" is only a label added there, not a stored status.
 - `src/lib/queue.ts` holds the queue rules: who is next (longest waiting, else the next booking not more than 15 minutes late), waiting time, search terms, sorting, and reading past Supabase's 1000-row limit.
 - A database trigger sets `appointments.arrived_at` when staff mark a patient arrived; the app never writes it. Empty for patients marked before migration 0006.
+- Staff pages: `/staff` (patients), `/staff/surgeries` and `/staff/dashboard`. `StaffNav.tsx` links them; `useRefresh.ts` keeps each one up to date.
+- Surgeries are in their own `surgeries` table. Staff add one from a patient marked arrived or done, and the server copies the patient from the booking. Status is planned, done or cancelled. A doctor can have many surgeries a day, but a unique rule stops two at the same time. Input rules are in `src/lib/surgery.ts`. Patients never see surgeries.
+- The dashboard counts in the database, with the `dashboard_counts` SQL function, which returns numbers only. `src/lib/dashboard.ts` adds them up. "Booked" includes patients already seen and leaves out cancelled ones; the surgery total counts only those marked done; cataract and glaucoma visits are one group because patients choose them as one; old bookings with no reason are "Not recorded".
+- Chart colours belong to the type of visit and were checked for colour blindness and contrast. Re-check before changing them, and keep the "Show as a table" view.
 - Staff search is a server action, not a link, so patient names and phones never appear in an address or server log.
 - Staff screens show a change immediately (`useOptimistic`) and refresh every 30 seconds. Animations are plain CSS and must stay off under `prefers-reduced-motion`.
 - Cancelling moves the row to `cancelled_appointments` through the `cancel_appointment` SQL function. Never add a "cancelled" status: the row would keep blocking its slot.
