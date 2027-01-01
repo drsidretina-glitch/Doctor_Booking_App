@@ -15,6 +15,8 @@ Version one is built: a patient picks what they need (retina, cataract or glauco
 - `npm run lint`, `npm run typecheck`, `npm run build`
 - Git worktrees under `.claude/worktrees/` are full copies of the project, and `npm run lint` and `npm test` in the main folder scan them too. While one exists, check only this copy with `npx eslint src tests scripts` and `npm test -- --exclude "**/.claude/**"`.
 - `npm run test:race`: 20 simultaneous inserts against the real Supabase in `.env`; removes its own row. It tests the unique rule directly, not `book_appointment`
+- `npm run check:live`: waits for Vercel to finish the current commit, then tests the live site without saving a booking
+- `/release` (`.claude/skills/release/SKILL.md`): test, commit, push, check the live site. Pushing to `main` updates the live site.
 - `npm run staff:add -- email "Name"`: give an existing Supabase login access to `/staff`
 
 ### Architecture
